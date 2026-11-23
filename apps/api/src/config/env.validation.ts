@@ -109,6 +109,15 @@ export class EnvironmentVariables {
   @IsString()
   CORS_ORIGINS?: string;
 
+  /**
+   * Express `trust proxy` value. Determines which X-Forwarded-For hop is used
+   * as the client IP for rate limiting and audit logs. Default trusts only a
+   * loopback proxy (e.g. the Vite dev proxy). Set to the number of hops or the
+   * proxy CIDRs in production; never `true` behind an untrusted edge.
+   */
+  @IsString()
+  TRUST_PROXY = 'loopback';
+
   @IsIn(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
   LOG_LEVEL = 'info';
 }

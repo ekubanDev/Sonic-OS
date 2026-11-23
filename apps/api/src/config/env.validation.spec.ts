@@ -1,0 +1,42 @@
+import { validateEnv } from './env.validation';
+
+const base = {
+  APP_WEB_URL: 'http://localhost:5173',
+  DATABASE_URL: 'postgresql://sonic_app:pw@localhost:5433/sonic',
+  JWT_SECRET: 'x'.repeat(48),
+};
+
+describe('validateEnv', () => {
+  it('accepts a valid configuration and applies typed defaults', () => {
+    const env = validateEnv({ ...base, API_PORT: '4000', COOKIE_SECURE: 'false' });
+    expect(env.API_PORT).toBe(4000);
+    expect(env.COOKIE_SECURE).toBe(false);
+    expect(env.ACCESS_TOKEN_TTL_SECONDS).toBe(900);
+    expect(env.ARGON2_MEMORY_KIB).toBe(19456);
+  });
+
+  it('rejects a short JWT secret', () => {
+    expect(() => validateEnv({ ...base, JWT_SECRET: 'short' })).toThrow(/JWT_SECRET must be at least 32/);
+  });
+
+  it('rejects the .env.example placeholder secret', () => {
+    expect(() => validateEnv({ ...base, JWT_SECRET: 'replace-with-a-random-32-byte-secret' })).toThrow(/placeholder/);
+  });
+
+  it('rejects placeholder DB passwords', () => {
+    expect(() => validateEnv({ ...base, DATABASE_URL: 'postgresql://a:replace-with-app-db-password@h/db' })).toThrow(/DATABASE_URL/);
+  });
+
+  it('requires secure cookies in production', () => {
+    expect(() => validateEnv({ ...base, NODE_ENV: 'production', COOKIE_SECURE: 'false' })).toThrow(/COOKIE_SECURE/);
+  });
+
+  it('rejects missing required variables without echoing values', () => {
+    try {
+      validateEnv({ JWT_SECRET: 'super-secret-value-that-must-not-leak-0123456789' });
+      fail('expected to throw');
+    } catch (e) {
+      expect((e as Error).message).not.toContain('super-secret-value');
+    }
+  });
+});

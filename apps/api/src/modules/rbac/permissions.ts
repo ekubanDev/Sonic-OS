@@ -1,0 +1,40 @@
+import { SetMetadata } from '@nestjs/common';
+
+/**
+ * Permission catalogue. MUST match `database/004_seed_rbac.sql`; the unit test
+ * `permissions.spec.ts` parses the migration and fails on drift.
+ */
+export const PERMISSIONS = [
+  'tenant:read',
+  'tenant:update',
+  'members:read',
+  'members:invite',
+  'members:manage',
+  'roles:read',
+  'roles:manage',
+  'project:read',
+  'project:create',
+  'project:update',
+  'project:delete',
+  'project:manage',
+  'publish:approve',
+  'finance:read',
+  'finance:approve',
+  'audit:read',
+] as const;
+
+export type Permission = (typeof PERMISSIONS)[number];
+
+export const isPermission = (v: string): v is Permission => (PERMISSIONS as readonly string[]).includes(v);
+
+export const REQUIRED_PERMISSIONS = 'sonic:requiredPermissions';
+
+/**
+ * Route-level RBAC. The caller must have an active membership in their active
+ * tenant AND hold *every* listed permission. Resource-level checks (ownership
+ * etc.) are layered on top inside services via policy objects.
+ */
+export const RequirePermissions = (...permissions: Permission[]): MethodDecorator & ClassDecorator =>
+  SetMetadata(REQUIRED_PERMISSIONS, permissions);
+
+export const OWNER_ROLE_KEY = 'owner';
