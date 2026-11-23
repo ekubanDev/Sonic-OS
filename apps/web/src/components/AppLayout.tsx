@@ -70,6 +70,20 @@ export function AppLayout() {
           <Navbar.Collapse id="main-nav">
             <Nav className="me-auto">
               <Nav.Link as={NavLink} to="/" end>Dashboard</Nav.Link>
+              <RequirePermission permissions={['agents:read']}>
+                <NavDropdown title="Agents" id="agents-nav">
+                  <NavDropdown.Item as={NavLink} to="/agents/runs" end>Execution history</NavDropdown.Item>
+                  <NavDropdown.Item as={NavLink} to="/agents/approvals">Approval queue</NavDropdown.Item>
+                  <NavDropdown.Item as={NavLink} to="/agents/workflows">Workflow monitor</NavDropdown.Item>
+                  <NavDropdown.Item as={NavLink} to="/agents" end>Agent registry</NavDropdown.Item>
+                  <RequirePermission permissions={['budgets:read']}>
+                    <NavDropdown.Item as={NavLink} to="/agents/budget">Budget</NavDropdown.Item>
+                  </RequirePermission>
+                  <RequirePermission permissions={['agent_logs:read']}>
+                    <NavDropdown.Item as={NavLink} to="/agents/logs">Execution logs</NavDropdown.Item>
+                  </RequirePermission>
+                </NavDropdown>
+              </RequirePermission>
               <RequirePermission permissions={['members:read']}>
                 <NavDropdown title="Administration" id="admin-nav">
                   <NavDropdown.Item as={NavLink} to="/admin/members">Members</NavDropdown.Item>

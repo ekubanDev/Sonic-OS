@@ -47,7 +47,21 @@ services:
       test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "127.0.0.1:7233"]
       interval: 5s
       retries: 20
+  # SONIC-dedicated Hermes Agent runtime (opt-in: `docker compose --profile hermes up -d`).
+  # Isolated from any personal ~/.hermes: own named volume, own API key, all
+  # native tools/memory disabled (infra/hermes/config.yaml). Provider keys are
+  # read ONLY by this container (infra/hermes/hermes.env, gitignored).
+  hermes:
+    profiles: ["hermes"]
+    image: nousresearch/hermes-agent@sha256:d4da4a40cd7a28aba983775d9fd31d94cbf153eeb0cb9e844d6d0f612b7c24db
+    command: ["gateway", "run"]
+    env_file: ["infra/hermes/hermes.env"]
+    ports: ["127.0.0.1:8650:8642"]
+    volumes:
+      - hermesdata:/opt/data
+      - ./infra/hermes/config.yaml:/opt/data/config.yaml:ro
 volumes:
   pgdata:
   miniodata:
   temporaldata:
+  hermesdata:

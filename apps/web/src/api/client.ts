@@ -86,17 +86,19 @@ export function refreshSession(): Promise<TokenResponse | null> {
 }
 
 export interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   /** Send the CSRF header (required by cookie-authenticated endpoints). */
   csrf?: boolean;
   /** Skip the automatic refresh-and-retry on 401 (used by auth endpoints). */
   noRetry?: boolean;
+  /** Extra request headers (e.g. Idempotency-Key). Cannot override Authorization. */
+  headers?: Record<string, string>;
 }
 
 export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const send = (): Promise<Response> => {
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = { ...opts.headers, Accept: 'application/json' };
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (opts.csrf) Object.assign(headers, CSRF_HEADER);
     if (accessToken) headers.Authorization = `Bearer ${accessToken}`;

@@ -1,0 +1,37 @@
+# =============================================================================
+# Hermes Agent configuration for the SONIC OS dedicated runtime (hermes-sonic).
+# Mounted read-only at /opt/data/config.yaml. Contains NO secrets: the API key
+# and provider keys come from infra/hermes/hermes.env (gitignored).
+#
+# Security posture (see docs/adr/0007-hermes-integration.md):
+#  - Hermes is used purely as a reasoning runtime. SONIC owns all tools.
+#  - Every native toolset is disabled for the API server (no shell, files,
+#    browser, web, delegation, memory tools).
+#  - Persistent memory / user profiling is off, so nothing learned from one
+#    tenant's task can surface in another's.
+#  - Any approval that unattended (API) sessions hit is denied.
+# =============================================================================
+model:
+  provider: anthropic
+  default: claude-opus-5-5
+
+platform_toolsets:
+  api_server: []
+
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
+  nudge_interval: 0
+
+approvals:
+  mode: manual
+  cron_mode: deny
+  single_query_mode: deny
+  unattended_mode: deny
+
+gateway:
+  api_server:
+    enabled: true
+    host: 0.0.0.0        # inside the container; published only on host 127.0.0.1:8650
+    port: 8642
+    max_concurrent_runs: 10

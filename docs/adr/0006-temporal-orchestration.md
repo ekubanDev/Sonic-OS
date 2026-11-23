@@ -1,0 +1,24 @@
+# ADR-0006: Temporal for durable agent orchestration
+
+- **Status:** Accepted (Module 02)
+- **Context:** An agent run can take minutes to hours. It waits for human approvals, calls an external runtime that can fail or restart, and fans out to several agents. That state must survive API and worker restarts, and retries must not double-spend or double-write.
+- **Decision:**
+  - Use Temporal (TypeScript SDK 1.26).
+  - **Processes:** the API starts workflows *by name* through `TemporalService`, so the API process never loads workflow code. A separate worker process (`src/worker.ts`) runs them. Both are entry points of the same modular monolith and share Nest modules.
+  - **Workflows** (`agentRunWorkflow`, `agentTaskWorkflow`) are deterministic: they import only `@temporalio/workflow` and pure types. Workflow IDs are derived from SONIC IDs (`agent-run-<runId>`, `agent-task-<taskId>`) with `REJECT_DUPLICATE`, so duplicate starts are impossible.
+  - **Activities** perform every side effect. Each runs in its own RLS-scoped transaction and is idempotent:
+    - attempts are keyed by `(task, attempt number)`;
+    - the runtime idempotency key is derived from them;
+    - inserts use `ON CONFLICT`;
+    - updates are guarded by state.
+  - **Runtime activity:** heartbeats every poll. Its timeout is the agent's timeout plus 60 s. It uses `WAIT_CANCELLATION_COMPLETED`, so a run counts as *cancelled* only after the remote run has been stopped. A worker shutdown or activity timeout leaves the remote run alone, so the retried activity can re-attach to it.
+  - **Delegation** uses child workflows run in dependency order. A failed step skips its dependents and is reported in the final report rather than lost.
+  - **Approvals:** a workflow gate waits on a signal with a timer. Decisions are written to the database *before* the signal is sent. If the signal is lost, the timer path reads the database (`resolveExpiredApproval`).
+  - **Retries:** policy outcomes are thrown as non-retryable `ApplicationFailure` types (`BudgetExceeded`, `PolicyViolation`, `InvalidOutput`, …), so retrying can never change a security decision. A runtime failure gets one fresh attempt.
+- **Local development:** the `temporalio/temporal:1.10.1` dev server (SQLite), with namespaces `sonic` and `sonic-test`; the UI is at http://localhost:8233.
+- **Production:** Temporal Cloud, or a self-hosted cluster with its own database. Use mTLS and per-environment namespaces. Do not use the dev server.
+- **Tests:** in-process workers run against the dev server using a per-file task queue. Workflows are pre-bundled in Jest `globalSetup`, because the bundler uses dynamic `import()`, which Jest's VM can't run. `forceExit` is set because gRPC's 30-second keepalive timer outlives `Connection.close()`.
+- **Consequences:**
+  - ✅ Durable through crashes. This is proven by the worker-interruption test: a new worker re-attaches to the same remote run.
+  - ❌ A new piece of infrastructure to operate.
+  - ❌ Workflow code must stay deterministic. Treat changes to the workflow files as API changes, and use patching or versioning for in-flight runs once in production.

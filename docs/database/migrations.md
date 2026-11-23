@@ -28,7 +28,10 @@ After migrating, the runner sets the `sonic_app` login password from `APP_DB_PAS
    - `REVOKE ALL … FROM PUBLIC`, then `GRANT EXECUTE … TO sonic_app`.
 
    A test checks both conditions automatically.
-5. Keep `PERMISSIONS` in `apps/api/src/modules/rbac/permissions.ts` in sync with any permission seed. A unit test catches drift.
+5. Keep `PERMISSIONS` in `apps/api/src/modules/rbac/permissions.ts` in sync with every permission seed (004, 007, …). A unit test parses all migrations to catch drift.
+6. Agent versions are immutable. Change an agent by inserting a new version with `is_current` moved to it, in a new migration.
+7. Evidence tables must stay append-only (no UPDATE or DELETE grants) and keep the hash-chain trigger.
+8. Any table that references a tenant-scoped parent must use a composite `(parent_id, tenant_id)` foreign key.
 
 ## Migration log
 
@@ -38,6 +41,9 @@ After migrating, the runner sets the `sonic_app` login password from `APP_DB_PAS
 | `002_identity_rbac` | 01.2 | `citext`; `tenants` gains `slug`, `status`, `updated_at`. New tables: `users`, `permissions`, `roles`, `role_permissions`, `memberships`, `refresh_tokens`, `email_verification_tokens`, `password_reset_tokens`, `invitations`, `audit_events`. `projects` gains `created_by`, `updated_at` and checks. Triggers: `updated_at` maintenance, role-belongs-to-tenant. |
 | `003_rls_app_role` | 01.2 | `sonic_app` role (NOSUPERUSER, NOBYPASSRLS). Context helpers. Column-level grants. RLS policies on all tables. Eight `SECURITY DEFINER` entry points for pre-auth flows. Last-owner trigger. |
 | `004_seed_rbac` | 01.2 | 16 permissions; system roles owner/admin/manager/creator/viewer with their permission sets. |
+| `005_agent_orchestration` | 02 | Agent catalogue (`agent_definitions`, immutable `agent_versions`, `agent_capabilities`, `agent_tool_permissions`). Tenant execution state: `agent_runs`, `agent_tasks`, `agent_task_attempts`, `workflow_instances`, `approval_requests`, `approval_decisions`, `budget_policies`, `budget_reservations`, `model_usage`, `agent_tool_invocations`, `workflow_events`, `agent_execution_logs`. Money is stored in micro-dollars. |
+| `006_agent_rls` | 02 | Composite `(id, tenant_id)` foreign keys, because plain FKs bypass RLS. Column-level grants. Forced RLS on all 12 tenant tables. A read-only catalogue policy. Terminal-state lock triggers. A single, unexpired approval decision. Per-run hash chain (`evidence_hash_chain`, time-zone-independent `evidence_canonical`) and the `verify_run_evidence()` function. |
+| `007_agent_seed` | 02 | 7 agent permissions mapped to roles (owners and managers approve, only owners change budgets). The 15 SONIC agents: overseer, market_scout and ar_director active at v1.0.0; 12 inactive at v0.1.0 with a reason. Capabilities and tool allow-lists. |
 
 ## Database roles
 

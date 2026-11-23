@@ -7,7 +7,9 @@ export type Permission =
   | 'project:read' | 'project:create' | 'project:update' | 'project:delete' | 'project:manage'
   | 'publish:approve'
   | 'finance:read' | 'finance:approve'
-  | 'audit:read';
+  | 'audit:read'
+  | 'agents:read' | 'agents:run' | 'agents:manage'
+  | 'approvals:decide' | 'budgets:read' | 'budgets:manage' | 'agent_logs:read';
 
 export interface TokenResponse {
   accessToken: string;
