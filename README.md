@@ -24,7 +24,7 @@ pnpm install
 pnpm db:migrate               # creates the sonic_app role and the schema
 pnpm dev:api                  # http://localhost:3000/api/v1/health
 pnpm dev:worker               # Temporal worker for agent workflows
-pnpm dev:web                  # http://localhost:5173
+pnpm dev:web                  # http://localhost:5180
 ```
 
 ### Agent runtime (Module 02)
