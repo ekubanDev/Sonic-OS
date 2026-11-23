@@ -26,3 +26,7 @@ process.env.TEMPORAL_TASK_QUEUE = `sonic-test-${process.pid}-${Math.random().toS
 process.env.AGENT_RUNTIME = 'fake';
 process.env.AGENT_POLL_INTERVAL_MS = '100';
 process.env.AGENT_HEARTBEAT_SECONDS = '2';
+
+// Module 03: a dedicated test bucket on the local MinIO; short presign TTLs are set per-test via the store.
+process.env.S3_BUCKET = 'sonic-media-test';
+process.env.STORAGE_PROVIDER = 's3';

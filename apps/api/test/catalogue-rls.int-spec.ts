@@ -32,7 +32,7 @@ describe('catalogue schema security (as sonic_app)', () => {
     (await c.query(
       `INSERT INTO media_asset_versions (tenant_id, asset_id, object_key, sha256, size_bytes, declared_mime)
        VALUES ($1, $2, $3, $4, 1000, 'audio/wav') RETURNING id, version`,
-      [f.tenantId, assetId, key ?? `t/${f.tenantId}/quarantine/${randomBytes(6).toString('hex')}`, sha()],
+      [f.tenantId, assetId, key ?? `quarantine/t/${f.tenantId}/${randomBytes(6).toString('hex')}`, sha()],
     )).rows[0] as { id: string; version: number };
   const verify = (c: PoolClient, id: string) =>
     c.query("UPDATE media_asset_versions SET status = 'verified', detected_mime = 'audio/wav', verified_at = now() WHERE id = $1", [id]);
@@ -98,11 +98,11 @@ describe('catalogue schema security (as sonic_app)', () => {
     it('object keys must live under the tenant prefix', async () => {
       await expect(asApp(app, ctx(A), async (c) => {
         const id = await mediaAsset(c, A);
-        await version(c, A, id, `t/${B.tenantId}/stolen`);
+        await version(c, A, id, `quarantine/t/${B.tenantId}/stolen`);
       })).rejects.toThrow(/media_version_key_in_tenant/);
       await expect(asApp(app, ctx(A), async (c) => {
         const id = await mediaAsset(c, A);
-        await version(c, A, id, 'shared/object');
+        await version(c, A, id, 'assets/shared/object');
       })).rejects.toThrow(/media_version_key_in_tenant/);
     });
 
@@ -113,7 +113,7 @@ describe('catalogue schema security (as sonic_app)', () => {
         const forged = (await c.query(
           `INSERT INTO media_asset_versions (tenant_id, asset_id, version, object_key, sha256, size_bytes, declared_mime)
            VALUES ($1, $2, 99, $3, $4, 10, 'audio/wav') RETURNING version`,
-          [A.tenantId, id, `t/${A.tenantId}/q/${randomBytes(4).toString('hex')}`, sha()],
+          [A.tenantId, id, `quarantine/t/${A.tenantId}/${randomBytes(4).toString('hex')}`, sha()],
         )).rows[0];
         expect([v1.version, forged.version]).toEqual([1, 2]);
       });

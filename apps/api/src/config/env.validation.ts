@@ -187,6 +187,51 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(50)
   AGENT_POLL_INTERVAL_MS = 1000;
+
+  // ------------------------------------------------ Module 03: storage ---
+  /** `s3` = any S3-compatible store (MinIO locally); `fake` = in-memory (unit tests only). */
+  @IsIn(['s3', 'fake'])
+  STORAGE_PROVIDER: 's3' | 'fake' = 's3';
+
+  @IsOptional()
+  @IsUrl({ require_tld: false, require_protocol: true })
+  S3_ENDPOINT?: string;
+
+  @IsString()
+  S3_REGION = 'us-east-1';
+
+  @IsString()
+  S3_BUCKET = 'sonic-media';
+
+  @IsOptional()
+  @IsString()
+  S3_ACCESS_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  S3_SECRET_KEY?: string;
+
+  @Transform(toBool)
+  @IsBoolean()
+  S3_FORCE_PATH_STYLE = true;
+
+  @Transform(({ value }) => Number(value ?? 900))
+  @IsInt()
+  @Min(30)
+  @Max(3600)
+  MEDIA_UPLOAD_URL_TTL_SECONDS = 900;
+
+  @Transform(({ value }) => Number(value ?? 300))
+  @IsInt()
+  @Min(10)
+  @Max(900)
+  MEDIA_DOWNLOAD_URL_TTL_SECONDS = 300;
+
+  /** Global ceiling; per-kind limits in media-policy.ts are always lower or equal. */
+  @Transform(({ value }) => Number(value ?? 5368709120))
+  @IsInt()
+  @Min(1024)
+  MEDIA_MAX_BYTES = 5368709120;
 }
 
 /** Placeholder fragments from .env.example that must never reach runtime. */
@@ -221,6 +266,12 @@ export function validateEnv(raw: Record<string, unknown>): EnvironmentVariables 
         problems.push(`${k} must be valid JSON`);
       }
     }
+  }
+  if (env.STORAGE_PROVIDER === 's3' && (!env.S3_ACCESS_KEY || !env.S3_SECRET_KEY)) {
+    problems.push('STORAGE_PROVIDER=s3 requires S3_ACCESS_KEY and S3_SECRET_KEY');
+  }
+  if (env.NODE_ENV === 'production' && env.STORAGE_PROVIDER === 'fake') {
+    problems.push('STORAGE_PROVIDER=fake is not allowed in production');
   }
   if (env.REFRESH_TOKEN_IDLE_DAYS > env.REFRESH_TOKEN_ABSOLUTE_DAYS) {
     problems.push('REFRESH_TOKEN_IDLE_DAYS cannot exceed REFRESH_TOKEN_ABSOLUTE_DAYS');

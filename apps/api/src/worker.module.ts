@@ -3,11 +3,12 @@ import { AppConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AgentsCoreModule } from './modules/agents/agents-core.module';
+import { StorageModule } from './modules/storage/storage.module';
 
 /**
  * Worker process composition: configuration, RLS-scoped database access,
  * audit and agent domain services. No HTTP server, controllers or auth
  * guards — the worker is not reachable from the network.
  */
-@Module({ imports: [AppConfigModule, DatabaseModule, AuditModule, AgentsCoreModule] })
+@Module({ imports: [AppConfigModule, DatabaseModule, AuditModule, AgentsCoreModule, StorageModule] })
 export class WorkerModule {}

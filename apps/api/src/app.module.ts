@@ -15,6 +15,7 @@ import { JwtAuthGuard } from './modules/auth/jwt-auth.guard';
 import { MailModule } from './modules/mail/mail.module';
 import { ProjectsModule } from './modules/projects/projects';
 import { PermissionsGuard } from './modules/rbac/permissions.guard';
+import { StorageModule } from './modules/storage/storage.module';
 import { RbacModule } from './modules/rbac/rbac.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
 
@@ -59,6 +60,7 @@ const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
     RbacModule,
     ProjectsModule,
     AgentsModule,
+    StorageModule,
   ],
   controllers: [HealthController],
   providers: [

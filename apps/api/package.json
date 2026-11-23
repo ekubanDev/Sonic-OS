@@ -15,6 +15,8 @@
     "start:worker": "node dist/worker.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1175.0",
+    "@aws-sdk/s3-request-presigner": "3.1175.0",
     "@nestjs/common": "^11.0.0",
     "@nestjs/config": "^4.0.0",
     "@nestjs/core": "^11.0.0",
@@ -31,6 +33,7 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
     "cookie-parser": "1.4.7",
+    "file-type": "^16.5.4",
     "helmet": "8.3.0",
     "nestjs-pino": "5.3.2",
     "nodemailer": "9.1.1",

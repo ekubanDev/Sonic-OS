@@ -170,6 +170,9 @@ CREATE TRIGGER media_assets_updated_at BEFORE UPDATE ON media_assets FOR EACH RO
 -- Only the lifecycle may move: quarantined -> verified | rejected (terminal).
 -- The object key must live under this tenant's prefix (enforced here, not just
 -- in application code), so a bug cannot point a version at another tenant's object.
+-- Layout: quarantine/t/<tenant>/... (untrusted, auto-expiring) and
+-- assets/t/<tenant>/... (verified). The area comes first so one S3 lifecycle
+-- rule (which matches literal prefixes) can expire all quarantine objects.
 CREATE TABLE media_asset_versions (
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id        UUID NOT NULL,
@@ -189,7 +192,8 @@ CREATE TABLE media_asset_versions (
   UNIQUE (id, tenant_id),
   UNIQUE (asset_id, version),
   FOREIGN KEY (asset_id, tenant_id) REFERENCES media_assets(id, tenant_id),
-  CONSTRAINT media_version_key_in_tenant CHECK (object_key LIKE 't/' || tenant_id::text || '/%'),
+  CONSTRAINT media_version_key_in_tenant CHECK (
+    object_key LIKE 'quarantine/t/' || tenant_id::text || '/%' OR object_key LIKE 'assets/t/' || tenant_id::text || '/%'),
   CONSTRAINT media_version_verified_complete CHECK (status <> 'verified' OR (detected_mime IS NOT NULL AND verified_at IS NOT NULL))
 );
 CREATE INDEX idx_media_versions_sha ON media_asset_versions (tenant_id, sha256);
