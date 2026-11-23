@@ -138,6 +138,15 @@ export const SAMPLE_ARTIST_CONCEPT = {
   proposedProjects: [{ title: 'Sóla Ember — debut EP concept', description: 'Three-track concept EP.' }],
 };
 
+export const SAMPLE_RIGHTS_ASSESSMENT = {
+  recommendedOutcome: 'NEEDS_REVIEW', riskLevel: 'medium', confidence: 0.6,
+  summary: 'Recorded evidence is partial; a human should confirm ownership before reliance.',
+  missingEvidence: [{ item: 'Signed assignment for the master recording', why: 'No contract is attached to the recording claim.', rightType: 'recording' }],
+  conflicts: [], risks: [{ title: 'Unverified ownership', severity: 'medium', detail: 'Claims are recorded but evidence is thin.' }],
+  escalate: false, escalationReason: '', reasoningSummary: 'Compared recorded claims, grants and evidence against the required rights for this item.',
+  evidenceRefs: [], limitations: 'Advisory only; based solely on records in this workspace. Not legal advice.',
+};
+
 export function defaultFakeScript(req: RuntimeRunRequest): FakeBehaviour {
   const { agentKey, purpose } = req.metadata;
   if (agentKey === 'overseer' && purpose === 'plan') {
@@ -178,6 +187,7 @@ export function defaultFakeScript(req: RuntimeRunRequest): FakeBehaviour {
       dataProvenance: { source: 'model_knowledge', limitations: 'No live market data was used.' },
     });
   }
+  if (agentKey === 'rights_verifier') return final(SAMPLE_RIGHTS_ASSESSMENT);
   if (agentKey === 'market_scout') return final(SAMPLE_MARKET_RESEARCH);
   if (agentKey === 'ar_director') return final(SAMPLE_ARTIST_CONCEPT);
   return final({ summary: 'ok' });

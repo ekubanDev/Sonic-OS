@@ -11,6 +11,7 @@ import { ApprovalsService } from './approvals.service';
 @Module({
   imports: [AgentsCoreModule],
   providers: [AgentRunsService, ApprovalsService],
+  exports: [AgentRunsService],
   controllers: [
     AgentsController, AgentRunsController, AgentTasksController, AgentWorkflowsController, AgentLogsController,
     ApprovalsController, AgentBudgetController,

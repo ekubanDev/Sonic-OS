@@ -1,7 +1,8 @@
 import {
-  Body, Controller, DefaultValuePipe, Get, Headers, HttpCode, HttpStatus, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, UseInterceptors,
+  Body, Controller, DefaultValuePipe, Get, Headers, HttpCode, HttpStatus, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Res, UseInterceptors,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import { Errors } from '../../common/errors';
 import { IdempotencyInterceptor } from '../../common/idempotency.interceptor';
 import { Auth, AuthContext, ClientInfo, ClientMeta } from '../../common/request-context';
@@ -12,6 +13,7 @@ import {
   CreateAgreementDto, CreateClaimDto, CreateConsentDto, CreateContributionDto, CreateDisputeDto, CreateEvidenceDto, CreateGrantDto, CreateHolderDto, CreateModelLicenseDto,
   CreateProvenanceDto, CreateSplitDto, DeclareSampleDto, EnsureSubjectDto, EvaluateClearanceDto, ResolveDisputeDto, ReviewClearanceDto, RunAssessmentDto, UpdateHolderDto, UpdateSampleDto,
 } from './rights.dto';
+import { RightsVerifierService } from './rights-verifier.service';
 import { RightsService } from './rights.service';
 
 const uuidOpt = (v?: string) => { if (v && !/^[0-9a-f-]{36}$/i.test(v)) throw Errors.badRequest('Invalid id filter'); return v; };
@@ -21,7 +23,20 @@ const lim = (n: number) => Math.min(Math.max(n, 1), 200);
 @Controller('rights/subjects')
 @UseInterceptors(IdempotencyInterceptor)
 export class RightsSubjectsController {
-  constructor(private readonly r: RightsService, private readonly clearance: ClearanceService) {}
+  constructor(private readonly r: RightsService, private readonly clearance: ClearanceService, private readonly verifier: RightsVerifierService) {}
+  /**
+   * Starts the Rights Verifier agent for this item. Its output is ADVISORY: it never changes rights data,
+   * clearances or releases. Needs agents:run to start and rights:read (the agent's own requirement).
+   */
+  @Post(':id/agent-review') @RequirePermissions('agents:run', 'rights:read') @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async startAgentReview(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Headers('idempotency-key') key: string | undefined, @ClientInfo() c: ClientMeta, @Res({ passthrough: true }) res: Response) {
+    if (key !== undefined && !/^[A-Za-z0-9_.:-]{8,200}$/.test(key)) throw Errors.badRequest('Idempotency-Key must be 8-200 characters of [A-Za-z0-9_.:-]');
+    const { run, replayed } = await this.verifier.start(a, id, key ?? null, c);
+    res.status(replayed ? HttpStatus.OK : HttpStatus.CREATED);
+    if (replayed) res.setHeader('Idempotency-Replayed', 'true');
+    return run;
+  }
+  @Get(':id/agent-reviews') @RequirePermissions('rights:read', 'agents:read') agentReviews(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) { return this.verifier.list(a, id); }
   @Post() @RequirePermissions('rights:write') ensure(@Auth() a: AuthContext, @Body() d: EnsureSubjectDto, @ClientInfo() c: ClientMeta) { return this.r.ensureSubject(a, d, c); }
   @Get(':id') @RequirePermissions('rights:read') get(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) { return this.r.subject(a, id); }
   @Get(':id/clearance') @RequirePermissions('rights:read') clearanceFor(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) { return this.clearance.forSubject(a, id); }

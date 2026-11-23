@@ -641,8 +641,10 @@ export class AgentActivities implements AgentActivitiesApi {
 
           const versionId = spec?.versionId ?? overseer.versionId; // skipped rows still need a valid FK
           await tx.exec(
-            `INSERT INTO agent_tasks (tenant_id, run_id, parent_task_id, agent_version_id, step_key, purpose, depends_on, input, status, status_reason, completed_at)
-             VALUES ($1, $2, $3, $4, $5, 'step', $6, $7, $8, $9, CASE WHEN $8 = 'skipped' THEN now() END)
+            // created_at uses clock_timestamp() (not the transaction's now()) so steps inserted in one
+            // transaction keep the plan's order when listed "by creation time".
+            `INSERT INTO agent_tasks (tenant_id, run_id, parent_task_id, agent_version_id, step_key, purpose, depends_on, input, status, status_reason, completed_at, created_at)
+             VALUES ($1, $2, $3, $4, $5, 'step', $6, $7, $8, $9, CASE WHEN $8 = 'skipped' THEN now() END, clock_timestamp())
              ON CONFLICT (run_id, step_key) DO NOTHING`,
             [run.tenant_id, run.id, planTask.id, versionId, s.key, s.dependsOn,
               JSON.stringify({ objective: s.objective, context: { overallObjective: run.objective } }),
