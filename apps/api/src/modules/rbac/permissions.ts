@@ -29,6 +29,13 @@ export const PERMISSIONS = [
   'budgets:read',
   'budgets:manage',
   'agent_logs:read',
+  // Module 03 — catalogue (009_catalogue_rls.sql)
+  'catalogue:read',
+  'catalogue:write',
+  'catalogue:archive',
+  'media:upload',
+  'media:download',
+  'releases:manage',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
