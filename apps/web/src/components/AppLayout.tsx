@@ -70,6 +70,24 @@ export function AppLayout() {
           <Navbar.Collapse id="main-nav">
             <Nav className="me-auto">
               <Nav.Link as={NavLink} to="/" end>Dashboard</Nav.Link>
+              <RequirePermission permissions={['catalogue:read']}>
+                <NavDropdown title="Catalogue" id="catalogue-nav">
+                  <NavDropdown.Item as={NavLink} to="/catalogue" end>Music catalogue</NavDropdown.Item>
+                  <NavDropdown.Item as={NavLink} to="/catalogue/artists">Artists</NavDropdown.Item>
+                  <NavDropdown.Item as={NavLink} to="/catalogue/assets">Media library</NavDropdown.Item>
+                </NavDropdown>
+              </RequirePermission>
+              <RequirePermission permissions={['rights:read']}>
+                <NavDropdown title="Rights" id="rights-nav">
+                  <NavDropdown.Item as={NavLink} to="/rights" end>Rights registry</NavDropdown.Item>
+                  <NavDropdown.Item as={NavLink} to="/rights/clearances">Clearance queue</NavDropdown.Item>
+                  <NavDropdown.Item as={NavLink} to="/rights/disputes">Disputes</NavDropdown.Item>
+                  <NavDropdown.Item as={NavLink} to="/rights/provenance">Provenance</NavDropdown.Item>
+                  <RequirePermission permissions={['originality:read']}>
+                    <NavDropdown.Item as={NavLink} to="/rights/originality">Originality</NavDropdown.Item>
+                  </RequirePermission>
+                </NavDropdown>
+              </RequirePermission>
               <RequirePermission permissions={['agents:read']}>
                 <NavDropdown title="Agents" id="agents-nav">
                   <NavDropdown.Item as={NavLink} to="/agents/runs" end>Execution history</NavDropdown.Item>

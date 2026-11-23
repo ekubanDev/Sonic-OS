@@ -17,6 +17,10 @@ import { RunDetailPage } from './pages/agents/RunDetailPage';
 import { RunsPage } from './pages/agents/RunsPage';
 import { TaskDetailPage } from './pages/agents/TaskDetailPage';
 import { WorkflowsPage } from './pages/agents/WorkflowsPage';
+import { ArtistProfilePage, ArtistRegistryPage } from './pages/catalogue/ArtistPages';
+import { MediaLibraryPage, MusicCataloguePage, RecordingDetailPage } from './pages/catalogue/CataloguePages';
+import { ClearanceQueuePage, DisputesPage, OriginalityPage, ProvenanceExplorerPage, RightsRegistryPage } from './pages/rights/RightsPages';
+import { SubjectRightsPage } from './pages/rights/SubjectRightsPage';
 
 export function AppRoutes() {
   return (
@@ -57,6 +61,25 @@ export function AppRoutes() {
           </Route>
           <Route element={<ProtectedRoute permissions={['agent_logs:read']} />}>
             <Route path="/agents/logs" element={<LogsPage />} />
+          </Route>
+          {/* Module 03 — Catalogue, Rights & Originality */}
+          <Route element={<ProtectedRoute permissions={['catalogue:read']} />}>
+            <Route path="/catalogue" element={<MusicCataloguePage />} />
+            <Route path="/catalogue/artists" element={<ArtistRegistryPage />} />
+            <Route path="/catalogue/artists/:id" element={<ArtistProfilePage />} />
+            <Route path="/catalogue/recordings/:id" element={<RecordingDetailPage />} />
+            <Route path="/catalogue/assets" element={<MediaLibraryPage />} />
+          </Route>
+          <Route element={<ProtectedRoute permissions={['rights:read']} />}>
+            <Route path="/rights" element={<RightsRegistryPage />} />
+            <Route path="/rights/subjects/:id" element={<SubjectRightsPage />} />
+            <Route path="/rights/clearances" element={<ClearanceQueuePage />} />
+            <Route path="/rights/disputes" element={<DisputesPage />} />
+            <Route path="/rights/provenance" element={<ProvenanceExplorerPage />} />
+            <Route path="/rights/provenance/:subjectId" element={<ProvenanceExplorerPage />} />
+          </Route>
+          <Route element={<ProtectedRoute permissions={['originality:read']} />}>
+            <Route path="/rights/originality" element={<OriginalityPage />} />
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Route>
