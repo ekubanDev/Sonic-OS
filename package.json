@@ -1,0 +1,1 @@
+{"name":"sonic-os","private":true,"packageManager":"pnpm@10.11.0","scripts":{"dev:api":"pnpm --filter @sonic/api dev","dev:web":"pnpm --filter @sonic/web dev","build":"pnpm -r build","test":"pnpm -r test"}}
