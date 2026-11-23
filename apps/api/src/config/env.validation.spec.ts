@@ -4,6 +4,8 @@ const base = {
   APP_WEB_URL: 'http://localhost:5173',
   DATABASE_URL: 'postgresql://sonic_app:pw@localhost:5433/sonic',
   JWT_SECRET: 'x'.repeat(48),
+  S3_ACCESS_KEY: 'access',
+  S3_SECRET_KEY: 'secret-value-for-tests',
 };
 
 describe('validateEnv', () => {
@@ -48,5 +50,12 @@ describe('validateEnv', () => {
 
   it('rejects malformed JSON in model routes and pricing', () => {
     expect(() => validateEnv({ ...base, AGENT_MODEL_ROUTES: '{bad' })).toThrow(/AGENT_MODEL_ROUTES must be valid JSON/);
+  });
+
+  it('requires S3 credentials when STORAGE_PROVIDER=s3, and forbids the fake store in production', () => {
+    const { S3_ACCESS_KEY: _a, S3_SECRET_KEY: _s, ...noKeys } = base;
+    expect(() => validateEnv(noKeys)).toThrow(/S3_ACCESS_KEY and S3_SECRET_KEY/);
+    expect(validateEnv({ ...noKeys, STORAGE_PROVIDER: 'fake' }).STORAGE_PROVIDER).toBe('fake');
+    expect(() => validateEnv({ ...noKeys, STORAGE_PROVIDER: 'fake', NODE_ENV: 'production', COOKIE_SECURE: 'true' })).toThrow(/not allowed in production/);
   });
 });
