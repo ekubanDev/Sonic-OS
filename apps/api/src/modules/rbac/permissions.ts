@@ -36,6 +36,14 @@ export const PERMISSIONS = [
   'media:upload',
   'media:download',
   'releases:manage',
+  // Module 03 — rights (012_rights_rls.sql)
+  'rights:read',
+  'rights:write',
+  'rights:review',
+  'consent:manage',
+  'originality:read',
+  'originality:run',
+  'releases:authorize',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
