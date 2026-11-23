@@ -41,6 +41,16 @@ docker compose --profile hermes up -d hermes                  # http://127.0.0.1
 
 Provider API keys belong **only** in `infra/hermes/hermes.env`. The API and worker never need them. Agent work above your workspace's approval threshold waits in **Agents → Approval queue** for a human decision.
 
+### Media storage and evidence anchoring (Module 03)
+
+MinIO (`docker compose up -d minio`) provides S3-compatible storage on `http://localhost:9000`. Set `S3_ACCESS_KEY` and `S3_SECRET_KEY` in `.env`; the same values must match the MinIO root credentials in `docker-compose.yml`.
+
+- **Media bucket** (`S3_BUCKET`): holds uploads. Files wait in `quarantine/` until the server verifies size, SHA-256 and file type. The API creates the bucket and a one-day expiry rule for `quarantine/` on first use.
+- **Anchor bucket** (`S3_ANCHOR_BUCKET`): holds evidence-chain anchors. It is created **with Object Lock** (this can only be set at creation). Local development uses `ANCHOR_LOCK_MODE=GOVERNANCE` with `ANCHOR_RETENTION_DAYS=1`. Production must use `COMPLIANCE` with at least 365 days, ideally in a separate cloud account.
+- **Worker:** `pnpm dev:worker` also removes abandoned uploads every 10 minutes and anchors evidence every `ANCHOR_INTERVAL_SECONDS` (300).
+- **Check anchors:** `GET /api/v1/evidence-anchors/verify` (needs `agent_logs:read`).
+- `STORAGE_PROVIDER=fake` is for unit tests only and is refused in production.
+
 Emails (verification, password reset, invitations) are caught by Mailpit. Read them at **http://localhost:8025**.
 
 ### Secrets
@@ -63,7 +73,7 @@ pnpm db:migrate --baseline=001_foundation
 ## Tests
 
 ```bash
-pnpm test:api     # Jest: unit + integration + security (needs docker postgres)
+pnpm test:api     # Jest: unit + integration + security (needs docker postgres, redis, minio and the Temporal dev server)
 pnpm test:web     # Vitest + Testing Library
 pnpm test         # both
 HERMES_LIVE=1 pnpm --filter @sonic/api exec jest --selectProjects integration --testPathPatterns hermes-live   # real Hermes; spends a little
@@ -77,6 +87,8 @@ Integration tests drop and recreate the `sonic_test` database from migrations on
 
 - [API contract: auth, tenancy, RBAC](docs/api/auth.md)
 - [Database migrations & roles](docs/database/migrations.md)
+- [Catalogue, rights and originality API](docs/api/catalogue-rights.md)
+- [Module implementation status](docs/modules/STATUS.md)
 - [API contract: agent orchestration](docs/api/agents.md)
 - [Module status & roadmap](docs/modules/STATUS.md)
 - Architecture decisions:
@@ -88,6 +100,10 @@ Integration tests drop and recreate the `sonic_test` database from migrations on
   - [Temporal orchestration](docs/adr/0006-temporal-orchestration.md)
   - [Hermes integration & tool boundary](docs/adr/0007-hermes-integration.md)
   - [Budgets, approvals & evidence](docs/adr/0008-agent-budgets-approvals-evidence.md)
+  - [Exposure limits & source provenance](docs/adr/0009-agent-exposure-limits-and-provenance.md)
+  - [Media storage](docs/adr/0010-media-storage.md)
+  - [Rights model & clearance](docs/adr/0011-rights-model-and-clearance.md)
+  - [Evidence anchoring](docs/adr/0012-evidence-anchoring.md)
 
 ## Security notes
 

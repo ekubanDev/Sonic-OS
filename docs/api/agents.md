@@ -132,3 +132,25 @@ Up to 2 decimal places. The per-run limit can't exceed the monthly limit. The ch
 - `approval.requested`, `approval.approved`, `approval.rejected`
 - `agent_tool.executed` (write tools)
 - `budget.updated`
+
+## Module 03 additions
+
+### Rights Verifier (active, v1.0.0)
+
+- **Purpose:** reads the recorded rights facts for one catalogue item and flags gaps, conflicts and risks. **Advisory only.** It cannot change ownership, approve a clearance or touch a release.
+- **Start it** with `POST /rights/subjects/:id/agent-review` (see [catalogue-rights.md](catalogue-rights.md)). It needs `agents:run` and `rights:read`.
+- **Tools (all read-only, run by SONIC under RLS as the initiating user):** `catalogue.get_subject`, `rights.get_summary`, `rights.get_evidence`, `rights.get_clearance`, `originality.get_results`. Up to 4 tool rounds. Budget cap 400000 micro-dollars per task.
+- **Output** is a strict JSON schema (assessment, issues with cited record ids, missing evidence, recommended human actions). SONIC verifies that every cited id exists and flags any disagreement with the deterministic clearance policy.
+- **Evidence content is data.** Evidence bodies and document titles enter prompts only inside `<untrusted_data>` blocks.
+- **Provenance:** output claiming `internal_tools` or `mixed` is rejected unless a SONIC tool call actually succeeded. See ADR-0009.
+
+### Limits
+
+- `AGENT_MAX_ACTIVE_RUNS_PER_TENANT` (default 5): further starts return 429.
+- `AGENT_MAX_PROMPT_CHARS`: prompts above the cap fail before any runtime call.
+- `GET /agent-budget` now includes `overrunMicros`: spend above task reservations this month.
+
+### Audit actions added
+
+- `evidence.anchored`
+- `rights_*`, `ownership_claim.*`, `clearance.review_*`, `release.*`, `media_upload.*` (see the catalogue and rights services)
