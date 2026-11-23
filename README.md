@@ -1,40 +1,74 @@
-# SONIC OS — Module 01 foundation scaffold
+# SONIC OS
 
-This is a **development scaffold**, not a completed secure production system. Authentication, complete RBAC, Hermes integration, approval workflows, media ingestion, and CI are upcoming tasks.
+Modular-monolith foundation for the SONIC OS music and entertainment platform. **Module 01.2 (authentication, multi-tenancy and role-based access control) is implemented.** Hermes integration, approval workflows, media ingestion and continuous integration (CI) come in later modules.
 
 ## Prerequisites
-- Node.js 22+
+
+- Node.js **22.12+**. Run `nvm use` to pick up `.nvmrc`.
 - pnpm 10+ (`corepack enable`)
 - Docker with Compose
+- Intel Macs only: Xcode Command Line Tools, because `argon2` compiles from source there.
 
 ## Start
+
 ```bash
-cp .env.example .env
-docker compose up -d
+cp .env.example .env          # then replace every placeholder (see below)
+docker compose up -d          # postgres :5433, redis :6380, minio :9000/9001, mailpit :1025/8025
 pnpm install
-pnpm dev:api
-# In another terminal:
-pnpm dev:web
+pnpm db:migrate               # creates the sonic_app role and the schema
+pnpm dev:api                  # http://localhost:3000/api/v1/health
+pnpm dev:web                  # http://localhost:5173
 ```
 
-API: http://localhost:3000/api/v1/health
-Dashboard: http://localhost:5173
+Emails (verification, password reset, invitations) are caught by Mailpit. Read them at **http://localhost:8025**.
 
-## Database migration
+### Secrets
+
+Generate local values with `openssl rand -base64 48` for `JWT_SECRET`, and `openssl rand -hex 24` for `APP_DB_PASSWORD`. Use the same `APP_DB_PASSWORD` inside `DATABASE_URL` and `TEST_DATABASE_URL`.
+
+The API refuses to start if:
+- `JWT_SECRET` is shorter than 32 characters;
+- `JWT_SECRET` or `DATABASE_URL` still contains a placeholder;
+- `COOKIE_SECURE=false` in production.
+
+### Upgrading an existing Module 01 database
+
+If you applied `001_foundation.sql` manually with psql, run this once, then `pnpm db:migrate`:
+
 ```bash
-docker compose exec -T postgres psql -U sonic -d sonic < database/001_foundation.sql
+pnpm db:migrate --baseline=001_foundation
 ```
+
+## Tests
+
+```bash
+pnpm test:api     # Jest: unit + integration + security (needs docker postgres)
+pnpm test:web     # Vitest + Testing Library
+pnpm test         # both
+```
+
+Integration tests drop and recreate the `sonic_test` database from migrations on each run. The runner refuses to drop any database whose name doesn't end in `_test`.
+
+## Documentation
+
+- [API contract: auth, tenancy, RBAC](docs/api/auth.md)
+- [Database migrations & roles](docs/database/migrations.md)
+- Architecture decisions:
+  - [SQL/pg](docs/adr/0001-sql-migrations-and-raw-pg.md)
+  - [RLS isolation](docs/adr/0002-tenant-isolation-with-rls.md)
+  - [Tokens & sessions](docs/adr/0003-token-and-session-strategy.md)
+  - [RBAC model](docs/adr/0004-rbac-model.md)
+  - [Runtime/dependencies](docs/adr/0005-runtime-and-dependency-choices.md)
 
 ## Security notes
-- All bundled passwords are **local development only**. Replace them before deployment.
-- The scaffold does not expose protected business endpoints. Add JWT/OIDC auth before doing so.
-- PostgreSQL RLS needs a non-owner application role and transaction-scoped tenant context.
-- No model, payment or distributor credentials are bundled.
-- Do not deploy this scaffold as-is to a public server.
 
-## Next steps
-1. Implement identity and tenant-aware authentication.
-2. Add migrations and typed database access.
-3. Build project CRUD and catalog.
-4. Integrate Hermes through a versioned adapter.
-5. Add tests, CI, and production hardening.
+- All credentials in `docker-compose.yml` are for **local development only**.
+- The API connects as `sonic_app`, a non-owner role without `BYPASSRLS`. Tenant isolation is enforced by PostgreSQL row-level security even if application code has a bug.
+- Refresh tokens are kept in `httpOnly`, `SameSite=Strict` cookies. Access tokens are held only in browser memory.
+- Before deploying, still to do:
+  - HTTPS with `COOKIE_SECURE=true`;
+  - set `TRUST_PROXY` correctly;
+  - Redis-backed rate limiting for multiple replicas;
+  - a real email provider;
+  - a breached-password check;
+  - multi-factor authentication for owners and admins.
