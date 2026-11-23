@@ -15,6 +15,8 @@ import { JwtAuthGuard } from './modules/auth/jwt-auth.guard';
 import { MailModule } from './modules/mail/mail.module';
 import { ProjectsModule } from './modules/projects/projects';
 import { PermissionsGuard } from './modules/rbac/permissions.guard';
+import { RightsModule } from './modules/rights/rights.module';
+import { CatalogueModule } from './modules/catalogue/catalogue.module';
 import { ClearanceModule } from './modules/clearance/clearance.module';
 import { OriginalityModule } from './modules/originality/originality.module';
 import { StorageModule } from './modules/storage/storage.module';
@@ -65,6 +67,8 @@ const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
     StorageModule,
     OriginalityModule,
     ClearanceModule,
+    CatalogueModule,
+    RightsModule,
   ],
   controllers: [HealthController],
   providers: [
