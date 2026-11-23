@@ -8,6 +8,7 @@ import { AppConfigService } from './config/app-config.service';
 import { AppConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
 import { HealthController } from './health.controller';
+import { AgentsModule } from './modules/agents/agents.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/jwt-auth.guard';
@@ -57,6 +58,7 @@ const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
     TenancyModule,
     RbacModule,
     ProjectsModule,
+    AgentsModule,
   ],
   controllers: [HealthController],
   providers: [

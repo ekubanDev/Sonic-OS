@@ -1,7 +1,7 @@
 import { SetMetadata } from '@nestjs/common';
 
 /**
- * Permission catalogue. MUST match `database/004_seed_rbac.sql`; the unit test
+ * Permission catalogue. MUST match the permission seeds in `database/` (004, 007, …); the unit test
  * `permissions.spec.ts` parses the migration and fails on drift.
  */
 export const PERMISSIONS = [
@@ -21,6 +21,14 @@ export const PERMISSIONS = [
   'finance:read',
   'finance:approve',
   'audit:read',
+  // Module 02 — agent orchestration (007_agent_seed.sql)
+  'agents:read',
+  'agents:run',
+  'agents:manage',
+  'approvals:decide',
+  'budgets:read',
+  'budgets:manage',
+  'agent_logs:read',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

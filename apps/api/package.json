@@ -10,7 +10,9 @@
     "db:migrate": "ts-node --transpile-only src/database/migrate.cli.ts",
     "test:unit": "jest --selectProjects unit",
     "test:integration": "jest --selectProjects integration",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dev:worker": "ts-node --transpile-only src/worker.ts",
+    "start:worker": "node dist/worker.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
@@ -19,6 +21,12 @@
     "@nestjs/jwt": "11.0.2",
     "@nestjs/platform-express": "^11.0.0",
     "@nestjs/throttler": "6.8.0",
+    "@temporalio/activity": "1.26.0",
+    "@temporalio/client": "1.26.0",
+    "@temporalio/common": "1.26.0",
+    "@temporalio/worker": "1.26.0",
+    "@temporalio/workflow": "1.26.0",
+    "ajv": "^8.20.0",
     "argon2": "0.45.2",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
@@ -36,6 +44,7 @@
     "@nestjs/cli": "^11.0.0",
     "@nestjs/schematics": "^11.0.0",
     "@nestjs/testing": "^11.2.11",
+    "@temporalio/testing": "1.26.0",
     "@types/cookie-parser": "1.4.10",
     "@types/express": "5.0.6",
     "@types/jest": "30.0.0",

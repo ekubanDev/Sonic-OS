@@ -8,6 +8,12 @@ const tsJest = ['ts-jest', { tsconfig: '<rootDir>/tsconfig.spec.json' }];
 
 /** @type {import('jest').Config} */
 module.exports = {
+  // Temporal's gRPC client keeps a 30 s keepalive timer alive after
+  // Connection.close() (grpc.keepalive_time_ms=30000). It is harmless but
+  // would hold Jest open; --detectOpenHandles reports no JS-level leaks.
+  forceExit: true,
+  // Root-level only: Jest ignores testTimeout inside `projects` entries.
+  testTimeout: 60000,
   projects: [
     {
       displayName: 'unit',
@@ -24,7 +30,6 @@ module.exports = {
       transform: { '^.+\\.ts$': tsJest },
       globalSetup: '<rootDir>/test/support/global-setup.ts',
       setupFiles: ['<rootDir>/test/support/env.ts'],
-      testTimeout: 30000,
     },
   ],
 };

@@ -65,3 +65,15 @@ export async function login(t: TestApp, email: string, password = PASSWORD): Pro
 }
 
 export const bearer = (s: Session): [string, string] => ['Authorization', `Bearer ${s.accessToken}`];
+
+/** Owner invites a new person with `roleKey`; they register via the invitation and sign in. */
+export async function inviteMember(t: TestApp, owner: Session, roleKey: string, label = roleKey): Promise<Session & { userId: string }> {
+  const roles = await t.http.get('/api/v1/roles').set(...bearer(owner)).expect(200);
+  const role = (roles.body as { id: string; key: string }[]).find((r) => r.key === roleKey)!;
+  const email = uniqueEmail(label);
+  await t.http.post('/api/v1/invitations').set(...bearer(owner)).send({ email, roleId: role.id }).expect(201);
+  await t.http.post('/api/v1/auth/register').send({ email, password: PASSWORD, displayName: label, invitationToken: tokenFromMail(t.mailer, email) }).expect(201);
+  const s = await login(t, email);
+  const me = await t.http.get('/api/v1/auth/me').set(...bearer(s)).expect(200);
+  return { ...s, userId: me.body.user.id };
+}

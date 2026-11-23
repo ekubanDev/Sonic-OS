@@ -10,7 +10,8 @@
     "db:migrate": "pnpm --filter @sonic/api db:migrate",
     "db:migrate:test": "pnpm --filter @sonic/api db:migrate --test",
     "test:api": "pnpm --filter @sonic/api test",
-    "test:web": "pnpm --filter @sonic/web test"
+    "test:web": "pnpm --filter @sonic/web test",
+    "dev:worker": "pnpm --filter @sonic/api dev:worker"
   },
   "engines": {
     "node": ">=22.12.0"

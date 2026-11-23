@@ -120,6 +120,73 @@ export class EnvironmentVariables {
 
   @IsIn(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
   LOG_LEVEL = 'info';
+
+  // ------------------------------------------------ Module 02: agents ---
+  @IsString()
+  TEMPORAL_ADDRESS = 'localhost:7233';
+
+  @IsString()
+  TEMPORAL_NAMESPACE = 'sonic';
+
+  @IsString()
+  TEMPORAL_TASK_QUEUE = 'sonic-agents';
+
+  /** `fake` = deterministic in-process runtime (tests/offline); `hermes` = Hermes API server. */
+  @IsIn(['fake', 'hermes'])
+  AGENT_RUNTIME: 'fake' | 'hermes' = 'fake';
+
+  @IsOptional()
+  @IsUrl({ require_tld: false, require_protocol: true })
+  HERMES_API_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  HERMES_API_KEY?: string;
+
+  /** JSON: logical route → {provider, model}, e.g. {"reasoning":{"provider":"anthropic","model":"…"}}. */
+  @IsOptional()
+  @IsString()
+  AGENT_MODEL_ROUTES?: string;
+
+  /** JSON: "provider/model" → {inputPerMTok, outputPerMTok, …} in USD per 1M tokens. */
+  @IsOptional()
+  @IsString()
+  MODEL_PRICING_JSON?: string;
+
+  @Transform(({ value }) => Number(value ?? 10))
+  @Min(0)
+  AGENT_FALLBACK_INPUT_USD_PER_MTOK = 10;
+
+  @Transform(({ value }) => Number(value ?? 40))
+  @Min(0)
+  AGENT_FALLBACK_OUTPUT_USD_PER_MTOK = 40;
+
+  @Transform(({ value }) => Number(value ?? 25))
+  @Min(0)
+  AGENT_DEFAULT_MONTHLY_BUDGET_USD = 25;
+
+  @Transform(({ value }) => Number(value ?? 3))
+  @Min(0)
+  AGENT_DEFAULT_PER_RUN_BUDGET_USD = 3;
+
+  @Transform(({ value }) => Number(value ?? 1))
+  @Min(0)
+  AGENT_DEFAULT_APPROVAL_THRESHOLD_USD = 1;
+
+  @Transform(({ value }) => Number(value ?? 1440))
+  @IsInt()
+  @Min(1)
+  AGENT_APPROVAL_TIMEOUT_MINUTES = 1440;
+
+  @Transform(({ value }) => Number(value ?? 15))
+  @IsInt()
+  @Min(1)
+  AGENT_HEARTBEAT_SECONDS = 15;
+
+  @Transform(({ value }) => Number(value ?? 1000))
+  @IsInt()
+  @Min(50)
+  AGENT_POLL_INTERVAL_MS = 1000;
 }
 
 /** Placeholder fragments from .env.example that must never reach runtime. */
@@ -138,6 +205,22 @@ export function validateEnv(raw: Record<string, unknown>): EnvironmentVariables 
   }
   if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {
     problems.push('COOKIE_SECURE must be true in production');
+  }
+  if (env.AGENT_RUNTIME === 'hermes' && (!env.HERMES_API_URL || !env.HERMES_API_KEY)) {
+    problems.push('AGENT_RUNTIME=hermes requires HERMES_API_URL and HERMES_API_KEY');
+  }
+  if (env.HERMES_API_KEY && env.HERMES_API_KEY.length < 24) {
+    problems.push('HERMES_API_KEY must be at least 24 characters');
+  }
+  for (const k of ['AGENT_MODEL_ROUTES', 'MODEL_PRICING_JSON'] as const) {
+    const v = env[k];
+    if (v) {
+      try {
+        JSON.parse(v);
+      } catch {
+        problems.push(`${k} must be valid JSON`);
+      }
+    }
   }
   if (env.REFRESH_TOKEN_IDLE_DAYS > env.REFRESH_TOKEN_ABSOLUTE_DAYS) {
     problems.push('REFRESH_TOKEN_IDLE_DAYS cannot exceed REFRESH_TOKEN_ABSOLUTE_DAYS');

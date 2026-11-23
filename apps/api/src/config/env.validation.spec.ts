@@ -39,4 +39,14 @@ describe('validateEnv', () => {
       expect((e as Error).message).not.toContain('super-secret-value');
     }
   });
+
+  it('requires Hermes URL and a strong key when AGENT_RUNTIME=hermes', () => {
+    expect(() => validateEnv({ ...base, AGENT_RUNTIME: 'hermes' })).toThrow(/HERMES_API_URL and HERMES_API_KEY/);
+    expect(() => validateEnv({ ...base, AGENT_RUNTIME: 'hermes', HERMES_API_URL: 'http://127.0.0.1:8650', HERMES_API_KEY: 'short' })).toThrow(/at least 24/);
+    expect(validateEnv({ ...base, AGENT_RUNTIME: 'hermes', HERMES_API_URL: 'http://127.0.0.1:8650', HERMES_API_KEY: 'k'.repeat(32) }).AGENT_RUNTIME).toBe('hermes');
+  });
+
+  it('rejects malformed JSON in model routes and pricing', () => {
+    expect(() => validateEnv({ ...base, AGENT_MODEL_ROUTES: '{bad' })).toThrow(/AGENT_MODEL_ROUTES must be valid JSON/);
+  });
 });

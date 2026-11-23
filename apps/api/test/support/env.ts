@@ -17,3 +17,12 @@ process.env.THROTTLE_ENABLED = 'false';
 process.env.COOKIE_SECURE = 'false';
 process.env.ARGON2_MEMORY_KIB = '8192';
 process.env.ARGON2_TIME_COST = '1';
+
+// Module 02: isolated Temporal namespace and a task queue unique to this test
+// file (Jest runs files in parallel), deterministic fake agent runtime, and
+// fast polling/heartbeats so failure-recovery tests run in seconds.
+process.env.TEMPORAL_NAMESPACE = 'sonic-test';
+process.env.TEMPORAL_TASK_QUEUE = `sonic-test-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+process.env.AGENT_RUNTIME = 'fake';
+process.env.AGENT_POLL_INTERVAL_MS = '100';
+process.env.AGENT_HEARTBEAT_SECONDS = '2';
