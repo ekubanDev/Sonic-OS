@@ -188,6 +188,18 @@ export class EnvironmentVariables {
   @Min(50)
   AGENT_POLL_INTERVAL_MS = 1000;
 
+  /** Exposure control: maximum simultaneously active (non-terminal) agent runs per workspace. */
+  @Transform(({ value }) => Number(value ?? 5))
+  @IsInt()
+  @Min(1)
+  AGENT_MAX_ACTIVE_RUNS_PER_TENANT = 5;
+
+  /** Exposure control: refuse to send a prompt larger than this many characters (bounds input spend). */
+  @Transform(({ value }) => Number(value ?? 150000))
+  @IsInt()
+  @Min(1000)
+  AGENT_MAX_PROMPT_CHARS = 150000;
+
   // ------------------------------------------------ Module 03: storage ---
   /** `s3` = any S3-compatible store (MinIO locally); `fake` = in-memory (unit tests only). */
   @IsIn(['s3', 'fake'])
@@ -226,6 +238,24 @@ export class EnvironmentVariables {
   @Min(10)
   @Max(900)
   MEDIA_DOWNLOAD_URL_TTL_SECONDS = 300;
+
+  /** Separate bucket with Object Lock (write-once) for evidence-chain anchors. */
+  @IsString()
+  S3_ANCHOR_BUCKET = 'sonic-anchors';
+
+  /** COMPLIANCE cannot be shortened or removed by anyone (use in production); GOVERNANCE can be bypassed by privileged users (local dev). */
+  @IsIn(['GOVERNANCE', 'COMPLIANCE'])
+  ANCHOR_LOCK_MODE: 'GOVERNANCE' | 'COMPLIANCE' = 'GOVERNANCE';
+
+  @Transform(({ value }) => Number(value ?? 1))
+  @IsInt()
+  @Min(1)
+  ANCHOR_RETENTION_DAYS = 1;
+
+  @Transform(({ value }) => Number(value ?? 300))
+  @IsInt()
+  @Min(10)
+  ANCHOR_INTERVAL_SECONDS = 300;
 
   /** Global ceiling; per-kind limits in media-policy.ts are always lower or equal. */
   @Transform(({ value }) => Number(value ?? 5368709120))
@@ -269,6 +299,9 @@ export function validateEnv(raw: Record<string, unknown>): EnvironmentVariables 
   }
   if (env.STORAGE_PROVIDER === 's3' && (!env.S3_ACCESS_KEY || !env.S3_SECRET_KEY)) {
     problems.push('STORAGE_PROVIDER=s3 requires S3_ACCESS_KEY and S3_SECRET_KEY');
+  }
+  if (env.NODE_ENV === 'production' && (env.ANCHOR_LOCK_MODE !== 'COMPLIANCE' || env.ANCHOR_RETENTION_DAYS < 365)) {
+    problems.push('production requires ANCHOR_LOCK_MODE=COMPLIANCE and ANCHOR_RETENTION_DAYS >= 365 (evidence anchors must be tamper-proof)');
   }
   if (env.NODE_ENV === 'production' && env.STORAGE_PROVIDER === 'fake') {
     problems.push('STORAGE_PROVIDER=fake is not allowed in production');

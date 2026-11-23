@@ -84,6 +84,9 @@ export async function agentTaskWorkflow(ref: TaskRef): Promise<unknown> {
   setHandler(approvalDecided, (s) => void decisions.set(s.approvalRequestId, s.decision));
   setHandler(statusQuery, () => state);
 
+  // Everything, including start-up, is inside the try: a cancellation that arrives before the
+  // first activity runs must still close the task and settle the budget (never leave it pending).
+  try {
   await acts.recordWorkflow({ tenantId: ref.tenantId, runId: ref.runId, taskId: ref.taskId, workflowId: workflowInfo().workflowId, type: 'agent_task' });
   const spec = await acts.beginTask(ref);
   if (spec.alreadyTerminal) return null;
@@ -99,7 +102,6 @@ export async function agentTaskWorkflow(ref: TaskRef): Promise<unknown> {
     retry: { initialInterval: '2s', backoffCoefficient: 2, maximumAttempts: 5, nonRetryableErrorTypes: NON_RETRYABLE },
   });
 
-  try {
     state.phase = 'reserving_budget';
     const reservation = await acts.reserveTaskBudget(ref);
     if (reservation.kind === 'approval_required') {
@@ -192,14 +194,15 @@ export async function agentRunWorkflow(ref: RunRef): Promise<void> {
   setHandler(approvalDecided, (s) => void decisions.set(s.approvalRequestId, s.decision));
   setHandler(statusQuery, () => state);
 
-  await acts.recordWorkflow({ ...ref, taskId: null, workflowId: workflowInfo().workflowId, type: 'agent_run' });
-  const run = await acts.beginRun(ref);
-  if (run.alreadyTerminal) return;
-
   const runTask = (taskId: string) =>
     executeChild(agentTaskWorkflow, { workflowId: taskWorkflowId(taskId), args: [{ ...ref, taskId }] });
 
+  // Start-up is inside the try so a cancellation before the first activity still closes the run.
   try {
+    await acts.recordWorkflow({ ...ref, taskId: null, workflowId: workflowInfo().workflowId, type: 'agent_run' });
+    const run = await acts.beginRun(ref);
+    if (run.alreadyTerminal) return;
+
     if (run.kind === 'single_agent') {
       state.phase = 'running';
       await runTask(run.firstTaskId);

@@ -3,6 +3,8 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AGENT_RUNTIME, AgentRuntime } from './modules/agents/runtime/agent-runtime';
 import { createAgentWorker } from './modules/agents/orchestration/worker.factory';
+import { AppConfigService } from './config/app-config.service';
+import { EvidenceAnchorService } from './modules/evidence-anchor/evidence-anchor.service';
 import { MediaService } from './modules/storage/media.service';
 import { WorkerModule } from './worker.module';
 
@@ -32,8 +34,19 @@ async function main(): Promise<void> {
   const sweeper = setInterval(() => void sweep(), 10 * 60_000);
   sweeper.unref();
   void sweep();
+
+  // Evidence anchoring: write new chain heads to the external write-once store.
+  const anchors = app.get(EvidenceAnchorService);
+  const anchorSweep = () => anchors.anchorPending(200).then(
+    (r) => (r.anchored > 0 || r.skippedInvalid.length > 0) && (r.skippedInvalid.length > 0 ? logger.error(`evidence anchoring: ${r.anchored} anchored, ${r.skippedInvalid.length} chains FAILED verification`) : logger.log(`evidence anchoring: ${r.anchored} anchored`)),
+    (e: Error) => logger.warn(`evidence anchoring skipped: ${e.message}`),
+  );
+  const anchorTimer = setInterval(() => void anchorSweep(), app.get(AppConfigService).get('ANCHOR_INTERVAL_SECONDS') * 1000);
+  anchorTimer.unref();
+  void anchorSweep();
   const stop = () => {
     clearInterval(sweeper);
+    clearInterval(anchorTimer);
     worker.shutdown();
   };
   process.once('SIGINT', stop);

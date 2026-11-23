@@ -18,6 +18,8 @@
 export interface ModelSelection {
   provider: string;
   model: string;
+  /** Sent per request where the runtime supports it (Hermes: model_options.reasoning_effort). Bounds thinking spend. */
+  reasoningEffort?: 'low' | 'medium' | 'high';
 }
 
 export interface RuntimeRunRequest {

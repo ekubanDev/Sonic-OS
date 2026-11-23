@@ -81,7 +81,8 @@ describe('Agent Control Center', () => {
       renderWithAuth(null, { me: fakeMe(['agents:read']), path: '/agents/runs/run1', extraRoutes: <Route path="/agents/runs/:id" element={<RunDetailPage />} /> });
       expect(await screen.findByText('Sóla Ember')).toBeInTheDocument();
       expect(screen.getByText('Composition')).toBeInTheDocument();
-      expect(screen.getByText(/model knowledge/)).toBeInTheDocument();
+      expect(screen.getByText(/Model knowledge — not verified against live or authoritative sources/)).toBeInTheDocument();
+      expect(screen.getByText(/No live market data or external sources were consulted/)).toBeInTheDocument();
       expect(screen.getByText(xss)).toBeInTheDocument(); // shown literally…
       expect(document.querySelector('img[src="x"]')).toBeNull(); // …never parsed as HTML
       expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
@@ -118,7 +119,7 @@ describe('Agent Control Center', () => {
   it('BudgetPage shows spend and locks limits for non-owners', async () => {
     const overview: BudgetOverview = {
       policy: { id: 'p', monthlyLimitMicros: 25_000_000, perRunLimitMicros: 3_000_000, approvalThresholdMicros: 1_000_000, currency: 'USD', updatedAt: '' },
-      periodStart: '2026-11-01', spentMicros: 412_345, reservedMicros: 300_000, availableMicros: 24_287_655, reservations: [], usageByModel: [],
+      periodStart: '2026-11-01', spentMicros: 412_345, reservedMicros: 300_000, availableMicros: 24_287_655, overrunMicros: 0, reservations: [], usageByModel: [],
     };
     mockFetch({ 'GET /agent-budget': { status: 200, body: overview } });
     renderWithAuth(<BudgetPage />, { me: fakeMe(['budgets:read']) });

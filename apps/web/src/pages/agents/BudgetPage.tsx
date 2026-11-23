@@ -38,7 +38,13 @@ export function BudgetPage() {
         <ProgressBar now={spentPct} variant={spentPct > 85 ? 'danger' : 'primary'} key="spent" />
         <ProgressBar now={reservedPct} variant="warning" key="reserved" />
       </ProgressBar>
-      <div className="small text-secondary mb-4">Period from {data.periodStart}. Reservations are released or settled at actual cost when each task ends.</div>
+      <div className="small text-secondary mb-2">Period from {data.periodStart}. Reservations are released or settled at actual cost when each task ends.</div>
+      {data.overrunMicros > 0 && (
+        <Alert variant="warning" className="py-2 small">
+          {usd(data.overrunMicros)} was spent above task reservations this month. The model provider cannot cap tokens per request, so a single call can exceed its reservation;
+          overruns are always recorded and counted against the monthly limit.
+        </Alert>
+      )}
 
       <Row className="g-4">
         <Col lg={5}>

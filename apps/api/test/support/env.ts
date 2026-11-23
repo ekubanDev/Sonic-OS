@@ -30,3 +30,6 @@ process.env.AGENT_HEARTBEAT_SECONDS = '2';
 // Module 03: a dedicated test bucket on the local MinIO; short presign TTLs are set per-test via the store.
 process.env.S3_BUCKET = 'sonic-media-test';
 process.env.STORAGE_PROVIDER = 's3';
+process.env.S3_ANCHOR_BUCKET = 'sonic-anchors-test';
+process.env.ANCHOR_LOCK_MODE = 'GOVERNANCE';
+process.env.ANCHOR_RETENTION_DAYS = '1';

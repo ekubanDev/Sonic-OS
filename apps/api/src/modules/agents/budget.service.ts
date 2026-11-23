@@ -19,6 +19,8 @@ export interface BudgetStatus {
   spentMicros: number;
   reservedMicros: number;
   availableMicros: number;
+  /** Spend above reservations this month: Hermes cannot cap tokens per request, so a call can exceed its reservation. */
+  overrunMicros: number;
 }
 
 export class BudgetExceededError extends Error {
@@ -74,8 +76,11 @@ export class BudgetService {
   async status(tx: Tx, tenantId: string): Promise<BudgetStatus> {
     const policy = await this.ensurePolicy(tx, tenantId);
     const { spent, reserved, period } = await this.periodTotals(tx);
+    const overrun = Number((await tx.one<{ o: string }>(
+      `SELECT COALESCE(sum(GREATEST(actual_micros - amount_micros, 0)), 0) AS o FROM budget_reservations
+        WHERE status = 'settled' AND period_start = date_trunc('month', now())::date`)).o);
     return {
-      policy, periodStart: period, spentMicros: spent, reservedMicros: reserved,
+      policy, periodStart: period, spentMicros: spent, reservedMicros: reserved, overrunMicros: overrun,
       availableMicros: Math.max(0, policy.monthlyLimitMicros - spent - reserved),
     };
   }
@@ -121,15 +126,16 @@ export class BudgetService {
   }
 
   /** Settles the task's reservation at its actual metered cost. Idempotent. */
-  async settle(tx: Tx, taskId: string): Promise<{ actualMicros: number } | null> {
+  async settle(tx: Tx, taskId: string): Promise<{ actualMicros: number; reservedMicros: number } | null> {
     const actual = Number((await tx.one<{ c: string }>('SELECT COALESCE(sum(cost_micros), 0) AS c FROM model_usage WHERE task_id = $1', [taskId])).c);
+    const reserved = Number((await tx.maybeOne<{ a: string }>('SELECT amount_micros AS a FROM budget_reservations WHERE task_id = $1', [taskId]))?.a ?? 0);
     const n = await tx.exec(
       `UPDATE budget_reservations SET status = CASE WHEN $2::bigint = 0 THEN 'released' ELSE 'settled' END,
               actual_micros = $2, settled_at = now()
         WHERE task_id = $1 AND status = 'active'`,
       [taskId, actual],
     );
-    return n > 0 ? { actualMicros: actual } : null;
+    return n > 0 ? { actualMicros: actual, reservedMicros: reserved } : null;
   }
 
   async updatePolicy(tx: Tx, tenantId: string, userId: string, p: { monthlyLimitMicros: number; perRunLimitMicros: number; approvalThresholdMicros: number }): Promise<BudgetPolicy> {

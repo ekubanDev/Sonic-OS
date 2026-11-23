@@ -93,6 +93,7 @@ export class HermesHttpRuntime implements AgentRuntime {
     if (req.model) {
       body.model = req.model.model;
       body.provider = req.model.provider;
+      if (req.model.reasoningEffort) body.model_options = { reasoning_effort: req.model.reasoningEffort };
     }
     const { json, status } = await this.call('POST', '/v1/runs', body, { 'Idempotency-Key': idempotencyKey });
     const runId = json.run_id;

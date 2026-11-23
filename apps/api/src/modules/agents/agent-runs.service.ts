@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AppError, Errors } from '../../common/errors';
 import type { AuthContext, ClientMeta } from '../../common/request-context';
 import { DatabaseService, PgError, Tx } from '../../database/database.service';
+import { AppConfigService } from '../../config/app-config.service';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAgentRunDto } from './agents.dto';
 import { EvidenceService } from './evidence.service';
@@ -32,6 +33,7 @@ export class AgentRunsService {
     private readonly temporal: TemporalService,
     private readonly evidence: EvidenceService,
     private readonly audit: AuditService,
+    private readonly config: AppConfigService,
   ) {}
 
   private ctx(auth: AuthContext) {
@@ -45,6 +47,10 @@ export class AgentRunsService {
         const existing = await tx.maybeOne<{ id: string }>('SELECT id FROM agent_runs WHERE idempotency_key = $1', [idempotencyKey]);
         if (existing) return { runId: existing.id, replayed: true };
       }
+      // Exposure control: bound how many runs a workspace can have in flight (each can spend real money).
+      const limit = this.config.get('AGENT_MAX_ACTIVE_RUNS_PER_TENANT');
+      const active = (await tx.one<{ n: number }>("SELECT count(*)::int AS n FROM agent_runs WHERE status NOT IN ('completed', 'completed_with_errors', 'failed', 'cancelled')")).n;
+      if (active >= limit) throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'RATE_LIMITED', `This workspace already has ${active} active agent runs (limit ${limit}); wait for some to finish`);
       const spec = await this.registry.currentSpecByKey(tx, agentKey);
       if (!spec) throw Errors.notFound('Agent');
       if (spec.agentStatus !== 'active') throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', `Agent "${agentKey}" is not operational yet`);

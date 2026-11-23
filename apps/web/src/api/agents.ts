@@ -167,6 +167,7 @@ export interface BudgetOverview {
   spentMicros: number;
   reservedMicros: number;
   availableMicros: number;
+  overrunMicros: number;
   reservations: { id: string; runId: string; taskId: string; amountMicros: string; actualMicros: string | null; status: string; createdAt: string; settledAt: string | null }[];
   usageByModel: { runtime: string; provider: string | null; model: string | null; calls: number; inputTokens: string; outputTokens: string; costMicros: string }[];
 }

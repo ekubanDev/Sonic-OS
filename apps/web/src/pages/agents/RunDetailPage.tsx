@@ -8,6 +8,13 @@ import { RequirePermission } from '../../auth/guards';
 import { ErrorAlert } from '../../components/ErrorAlert';
 import { JsonView, Section, StatusBadge, TERMINAL_RUN, usd, usePolling, when } from './shared';
 
+/** Plain-language meaning of each provenance value. SONIC has no research tool yet, so nothing is "externally verified". */
+const PROVENANCE_LABEL: Record<string, string> = {
+  model_knowledge: 'Model knowledge — not verified against live or authoritative sources',
+  internal_tools: 'Workspace records retrieved by SONIC tools',
+  mixed: 'Model knowledge combined with workspace records',
+};
+
 interface Report {
   kind?: string;
   title?: string;
@@ -131,8 +138,9 @@ function ReportView({ report }: { report: Report }) {
         </Card.Body>
       </Card>
       {report.dataProvenance && (
-        <Alert variant="secondary" className="small">
-          <strong>Data provenance:</strong> {report.dataProvenance.source.replace('_', ' ')} — {report.dataProvenance.limitations}
+        <Alert variant={report.dataProvenance.source === 'model_knowledge' ? 'warning' : 'secondary'} className="small">
+          <strong>{PROVENANCE_LABEL[report.dataProvenance.source] ?? report.dataProvenance.source}.</strong> {report.dataProvenance.limitations}
+          {report.dataProvenance.source === 'model_knowledge' && ' No live market data or external sources were consulted; treat figures and trends as unverified.'}
         </Alert>
       )}
       <Row className="g-3 mb-3">

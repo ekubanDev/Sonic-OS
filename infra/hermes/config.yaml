@@ -29,9 +29,16 @@ approvals:
   single_query_mode: deny
   unattended_mode: deny
 
+# Provider-side limits Hermes actually supports. (It has NO per-request token cap:
+# SONIC bounds exposure itself with budget reservations, prompt-size caps, an
+# active-run cap per workspace and overrun reporting; see docs/adr/0009.)
+agent:
+  max_turns: 4              # hard cap on agent-loop iterations (no native tools are enabled, so >1 is unusual)
+  gateway_timeout: 600      # abort a run that is idle for 10 minutes
+
 gateway:
   api_server:
     enabled: true
     host: 0.0.0.0        # inside the container; published only on host 127.0.0.1:8650
     port: 8642
-    max_concurrent_runs: 10
+    max_concurrent_runs: 4    # reject (HTTP 429) beyond 4 simultaneous runs on this instance

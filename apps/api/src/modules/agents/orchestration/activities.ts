@@ -12,6 +12,7 @@ import { loadMemberContext } from '../member-context';
 import { validateAgainst } from '../output-validator';
 import { buildPrompt, parseEnvelope, ToolDescriptor } from '../prompting';
 import { AgentRegistryService, AgentVersionSpec } from '../registry.service';
+import { provenanceViolations } from '../source-provenance';
 import { AGENT_RUNTIME, AgentRuntime, ModelSelection, RuntimeError, RuntimeRunStatus, TERMINAL_RUNTIME_STATES } from '../runtime/agent-runtime';
 import { parsePricing, priceUsage, PricingTable } from '../runtime/pricing';
 import { decideToolRequest } from '../tool-policy';
@@ -278,6 +279,9 @@ export class AgentActivities implements AgentActivitiesApi {
         [args.taskId, args.attemptNumber],
       );
       const prompt = await this.buildAttemptPrompt(tx, run, task, spec, args);
+      // Exposure control: never send an unbounded prompt (its input tokens are billed). Non-retryable.
+      const size = prompt.instructions.length + prompt.input.length;
+      if (size > this.config.get('AGENT_MAX_PROMPT_CHARS')) throw fail(`Prompt is ${size} characters, above the ${this.config.get('AGENT_MAX_PROMPT_CHARS')} limit`, 'PolicyViolation');
       return { run, task, spec, attempt, prompt };
     });
     const { task, spec, attempt } = prep;
@@ -380,6 +384,16 @@ export class AgentActivities implements AgentActivitiesApi {
       if ((task.purpose === 'plan' && kind !== 'plan') || (task.purpose === 'report' && kind !== 'report')) {
         errors.push(`result.kind must be "${task.purpose}"`);
       }
+    }
+    // A declared data source must be backed by what actually happened (see source-provenance.ts).
+    if (check.valid && !errors.length) {
+      const evidence = await this.inRun(args, async (tx) => ({
+        ok: Number((await tx.one<{ n: string }>("SELECT count(*) AS n FROM agent_tool_invocations WHERE task_id = $1 AND status = 'succeeded'", [args.taskId])).n),
+        upstream: task.purpose === 'report'
+          ? (await tx.many<{ s: string | null }>("SELECT output -> 'dataProvenance' ->> 'source' AS s FROM agent_tasks WHERE run_id = $1 AND purpose = 'step' AND status = 'completed'", [args.runId])).map((r) => r.s ?? undefined)
+          : null,
+      }));
+      errors.push(...provenanceViolations(parsed.result, { succeededToolCalls: evidence.ok, upstreamSources: evidence.upstream }));
     }
     if (errors.length) {
       await this.finishAttempt(args, attempt.id, 'completed', digest, { validation: errors }, false);
@@ -584,7 +598,16 @@ export class AgentActivities implements AgentActivitiesApi {
   async settleTaskBudget(ref: TaskRef) {
     await this.inRun(ref, async (tx) => {
       const settled = await this.budget.settle(tx, ref.taskId);
-      if (settled) await this.evidence.event(tx, ref, 'budget.settled', settled, `budget.settled:${ref.taskId}`);
+      if (!settled) return;
+      await this.evidence.event(tx, ref, 'budget.settled', settled, `budget.settled:${ref.taskId}`);
+      // Hermes cannot cap tokens per request, so one call may cost more than was reserved.
+      // That is allowed to complete (we cannot un-spend it) but is never silent: it is
+      // recorded as evidence, logged as a warning, and surfaced in the budget overview.
+      if (settled.actualMicros > settled.reservedMicros) {
+        const over = settled.actualMicros - settled.reservedMicros;
+        await this.evidence.event(tx, ref, 'budget.overrun', { reservedMicros: settled.reservedMicros, actualMicros: settled.actualMicros, overrunMicros: over }, `budget.overrun:${ref.taskId}`);
+        await this.evidence.log(tx, ref, 'warn', `Task cost exceeded its reservation by ${over} micro-dollars`, { reservedMicros: settled.reservedMicros, actualMicros: settled.actualMicros }, `budget.overrun.log:${ref.taskId}`);
+      }
     });
   }
 
