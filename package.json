@@ -1,1 +1,23 @@
-{"name":"sonic-os","private":true,"packageManager":"pnpm@10.11.0","scripts":{"dev:api":"pnpm --filter @sonic/api dev","dev:web":"pnpm --filter @sonic/web dev","build":"pnpm -r build","test":"pnpm -r test"}}
+{
+  "name": "sonic-os",
+  "private": true,
+  "packageManager": "pnpm@10.11.0",
+  "scripts": {
+    "dev:api": "pnpm --filter @sonic/api dev",
+    "dev:web": "pnpm --filter @sonic/web dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "db:migrate": "pnpm --filter @sonic/api db:migrate",
+    "db:migrate:test": "pnpm --filter @sonic/api db:migrate --test",
+    "test:api": "pnpm --filter @sonic/api test",
+    "test:web": "pnpm --filter @sonic/web test"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "argon2"
+    ]
+  }
+}

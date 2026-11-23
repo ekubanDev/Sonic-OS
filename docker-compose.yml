@@ -1,3 +1,9 @@
+# Local development infrastructure only. All credentials below are dev-only
+# placeholders and must never be reused in a deployed environment.
+#
+# Host ports are deliberately offset (5433, 6380) so they do not collide with a
+# natively installed Postgres/Redis on the default ports. The right-hand side of
+# each mapping is the port the service listens on *inside* the container.
 services:
   postgres:
     image: postgres:17-alpine
@@ -5,7 +11,7 @@ services:
       POSTGRES_DB: sonic
       POSTGRES_USER: sonic
       POSTGRES_PASSWORD: sonic_dev_only
-    ports: ["127.0.0.1:5433:5433"]
+    ports: ["127.0.0.1:5433:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U sonic -d sonic"]
@@ -13,7 +19,7 @@ services:
       retries: 10
   redis:
     image: redis:7-alpine
-    ports: ["127.0.0.1:6380:6380"]
+    ports: ["127.0.0.1:6380:6379"]
   minio:
     image: cgr.dev/chainguard/minio:latest
     command: server /data --console-address :9001
@@ -22,6 +28,11 @@ services:
       MINIO_ROOT_PASSWORD: replace-this-for-local-development
     ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
     volumes: ["miniodata:/data"]
+  # Local SMTP catcher for verification / password-reset / invitation emails.
+  # Web inbox: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
 volumes:
   pgdata:
   miniodata:
