@@ -54,6 +54,9 @@ After migrating, the runner sets the `sonic_app` login password from `APP_DB_PAS
 | `015_api_idempotency` | 03 | `api_idempotency` (RLS by tenant and user). |
 | `016_rights_verifier` | 03 | Rights Verifier v1.0.0 (strict output schema, five read-only tool grants, agent set active). v0.1.0 stays as a non-current version. |
 | `017_evidence_anchors` | 03 | Append-only `evidence_anchors` and the `evidence_anchor_candidates()` definer function. |
+| `018_outbox` | 04 | `outbox_events` (dedupe key, lease, retry, dead state) with `outbox_claim/complete/fail` definer functions, and `notifications` (unique per event). |
+| `019_release_authorization_lifecycle` | 04 | `release_authorizations` (immutable history) and `release_authorization_basis`; `releases.authorization_id`, `distribution_status`; new release states `suspended` and `remediation`; `release_remediations`; `release_commercial_operations`. Functions: live clearance check, commercial gate, request/complete operation, resolve remediation. Transition guard trigger. Invalidation triggers on clearance status and review. Backfill of existing authorized releases. |
+| `020_rights_dependency_coverage` | 04 | Revision bumps for holder edits, new lyrics, new recording versions, newly verified media, re-pointed recordings, persona references and royalty allocations. Adverse originality findings stale the current clearance. |
 
 ## Database roles
 

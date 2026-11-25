@@ -41,6 +41,20 @@ Admins cannot review or authorize, by design: those are decisions about legal ex
 | `POST /catalogue/releases/:id/submit` | `releases:manage` | Moves a draft to review. |
 | `POST /catalogue/releases/:id/authorize` | `releases:authorize` | 409 unless every recording **and its work** has a current, human-approved clearance. This is the only path to `authorized`. |
 
+### Release lifecycle (Module 04)
+
+States: `draft`, `in_review`, `authorized`, `suspended`, `remediation`, `archived`. A rights change after authorization moves an authorized release to `suspended` (never used commercially) or `remediation` (already used). See ADR-0013.
+
+| Method and path | Permission | Notes |
+|---|---|---|
+| `GET /catalogue/releases/:id` | `catalogue:read` | Adds `authorizationId`, `distributionStatus`, `remediationOpen`, `lastInvalidationReason`. |
+| `GET /catalogue/releases/:id/authorizations` | `catalogue:read` | Every authorization with status, who and when, the reason it was invalidated, and its basis clearances. |
+| `GET /catalogue/releases/:id/commercial-gate` | `catalogue:read` | Dry run: `{allowed, reasons[]}`. The database enforces the real gate. |
+| `GET /catalogue/releases/:id/remediations` | `catalogue:read` | |
+| `POST /catalogue/releases/:id/submit` | `releases:manage` | Now also accepts `suspended` and `remediation` releases. Resubmitting grants nothing; it still needs a new clearance and a new authorization. |
+| `POST /catalogue/remediations/:id/resolve` | `releases:authorize` | `{note}` (10–2000 characters). A person attests the release was withdrawn downstream. Release becomes `suspended`. |
+| `GET /notifications?unread=true`, `POST /notifications/:id/read` | `releases:manage` | In-app notifications from the outbox. |
+
 ## Rights
 
 | Method and path | Permission | Notes |
@@ -81,7 +95,7 @@ Admins cannot review or authorize, by design: those are decisions about legal ex
 | `POST /originality/assessments` (⟲) | `originality:run` | `{subjectId}`. 20 per minute. |
 | `GET /originality/assessments`, `GET …/:id` | `originality:read` | Each result has `method`, `methodVersion`, `referenceCorpusLabel`, `finding`, `score`, `summary`. `stale` is true once rights changed. |
 
-`finding` is one of a closed list (for example `no_match_in_authorised_corpora`, `possible_overlap`, `exact_duplicate`, `not_run`). There is no "original" value.
+`finding` is one of a closed list: `match_found`, `high_similarity`, `moderate_similarity`, `no_match_found_in_corpus`, `inconclusive`, `not_run`, `inconsistency`, `requirement_unmet`, `ok`. There is no "original" value. `match_found`, `high_similarity`, `moderate_similarity`, `inconsistency` and `requirement_unmet` are adverse: when one is recorded, the subject's current clearance becomes out of date (see ADR-0013).
 
 ## Evidence anchors
 

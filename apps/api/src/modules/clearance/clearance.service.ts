@@ -153,11 +153,72 @@ export class ClearanceService {
   }
 
   // ------------------------------------------------------------- releases ---
+  /**
+   * draft -> in_review. A suspended or remediation release can also be resubmitted: that is the
+   * first step of resuming, and it still needs a NEW clearance and a NEW human authorization.
+   * (A remediation stays open until the release is re-authorized or withdrawn downstream.)
+   */
   async submitReleaseForReview(auth: AuthContext, releaseId: string, client: ClientMeta): Promise<void> {
     await this.db.withContext(this.ctx(auth), async (tx) => {
-      const n = await tx.exec("UPDATE releases SET status = 'in_review' WHERE id = $1 AND status = 'draft'", [releaseId]);
-      if (n === 0) throw Errors.conflict('Only a draft release can be submitted for review');
+      const n = await tx.exec("UPDATE releases SET status = 'in_review' WHERE id = $1 AND status IN ('draft', 'suspended', 'remediation')", [releaseId]);
+      if (n === 0) throw Errors.conflict('Only a draft, suspended or remediation release can be submitted for review');
       await this.audit.record(tx, { action: 'release.submitted_for_review', tenantId: auth.tenantId, actorUserId: auth.userId, targetType: 'release', targetId: releaseId, client });
+    });
+  }
+
+  /** Every authorization this release has had, newest first, with the clearances each relied on. History is never removed. */
+  authorizationHistory(auth: AuthContext, releaseId: string) {
+    return this.db.withContext(this.ctx(auth), async (tx) => {
+      if (!(await tx.maybeOne('SELECT 1 FROM releases WHERE id = $1', [releaseId]))) throw Errors.notFound('Release');
+      return tx.many(
+        `SELECT a.id, a.status, a.authorized_at AS "authorizedAt", a.authorized_by AS "authorizedBy", u.display_name AS "authorizedByName",
+                a.invalidated_at AS "invalidatedAt", a.invalidation_reason AS "invalidationReason", a.invalidated_clearance_id AS "invalidatedClearanceId",
+                COALESCE((SELECT json_agg(json_build_object('subjectId', b.subject_id, 'clearanceId', b.clearance_id, 'subjectRevision', b.subject_revision) ORDER BY b.subject_id)
+                            FROM release_authorization_basis b WHERE b.authorization_id = a.id), '[]') AS basis
+           FROM release_authorizations a LEFT JOIN users u ON u.id = a.authorized_by WHERE a.release_id = $1 ORDER BY a.authorized_at DESC, a.id`, [releaseId]);
+    });
+  }
+
+  /**
+   * Dry run of the commercial gate: may this release be used for distribution or licensing right now?
+   * Informational. The real enforcement is inside release_request_commercial_operation().
+   */
+  async commercialGate(auth: AuthContext, releaseId: string): Promise<{ allowed: boolean; reasons: string[] }> {
+    return this.db.withContext(this.ctx(auth), async (tx) => {
+      try {
+        const r = await tx.savepoint(() => tx.one<{ allowed: boolean; reasons: string[] }>('SELECT allowed, reasons FROM release_commercial_gate($1)', [releaseId]));
+        return { allowed: r.allowed, reasons: r.reasons };
+      } catch (e) {
+        if ((e as { code?: string }).code === 'P0002') throw Errors.notFound('Release');
+        throw e;
+      }
+    });
+  }
+
+  listRemediations(auth: AuthContext, releaseId: string) {
+    return this.db.withContext(this.ctx(auth), async (tx) => {
+      if (!(await tx.maybeOne('SELECT 1 FROM releases WHERE id = $1', [releaseId]))) throw Errors.notFound('Release');
+      return tx.many(
+        `SELECT x.id, x.status, x.reason, x.opened_at AS "openedAt", x.resolved_at AS "resolvedAt", x.resolution, x.resolution_note AS "resolutionNote",
+                x.resolved_by AS "resolvedBy", x.authorization_id AS "authorizationId"
+           FROM release_remediations x WHERE x.release_id = $1 ORDER BY x.opened_at DESC`, [releaseId]);
+    });
+  }
+
+  /** A person attests that the release was withdrawn downstream. It becomes 'suspended' and needs new clearance + authorization to resume. */
+  async resolveRemediation(auth: AuthContext, remediationId: string, note: string, client: ClientMeta): Promise<{ status: 'suspended' }> {
+    return this.db.withContext(this.ctx(auth), async (tx) => {
+      try {
+        await tx.savepoint(() => tx.exec('SELECT release_resolve_remediation($1, $2)', [remediationId, note]));
+      } catch (e) {
+        const code = (e as { code?: string }).code;
+        if (code === '42501') throw Errors.forbidden((e as Error).message);
+        if (code === 'P0002') throw Errors.notFound('Remediation');
+        if (PgError.isCheckViolation(e)) throw Errors.conflict((e as Error).message);
+        throw e;
+      }
+      await this.audit.record(tx, { action: 'release.remediation_resolved', tenantId: auth.tenantId, actorUserId: auth.userId, targetType: 'release_remediation', targetId: remediationId, client });
+      return { status: 'suspended' as const };
     });
   }
 

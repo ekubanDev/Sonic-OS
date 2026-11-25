@@ -5,6 +5,7 @@ import { AGENT_RUNTIME, AgentRuntime } from './modules/agents/runtime/agent-runt
 import { createAgentWorker } from './modules/agents/orchestration/worker.factory';
 import { AppConfigService } from './config/app-config.service';
 import { EvidenceAnchorService } from './modules/evidence-anchor/evidence-anchor.service';
+import { OutboxService } from './modules/outbox/outbox.service';
 import { MediaService } from './modules/storage/media.service';
 import { WorkerModule } from './worker.module';
 
@@ -35,6 +36,16 @@ async function main(): Promise<void> {
   sweeper.unref();
   void sweep();
 
+  // Transactional outbox: deliver notifications for state changes (at least once, idempotent consumer).
+  const outbox = app.get(OutboxService);
+  const outboxSweep = () => outbox.dispatch(50).then(
+    (r) => (r.delivered > 0 || r.failed > 0) && logger.log(`outbox: ${r.delivered} delivered, ${r.failed} failed`),
+    (e: Error) => logger.warn(`outbox dispatch skipped: ${e.message}`),
+  );
+  const outboxTimer = setInterval(() => void outboxSweep(), 10_000);
+  outboxTimer.unref();
+  void outboxSweep();
+
   // Evidence anchoring: write new chain heads to the external write-once store.
   const anchors = app.get(EvidenceAnchorService);
   const anchorSweep = () => anchors.anchorPending(200).then(
@@ -47,6 +58,7 @@ async function main(): Promise<void> {
   const stop = () => {
     clearInterval(sweeper);
     clearInterval(anchorTimer);
+    clearInterval(outboxTimer);
     worker.shutdown();
   };
   process.once('SIGINT', stop);

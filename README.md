@@ -104,6 +104,7 @@ Integration tests drop and recreate the `sonic_test` database from migrations on
   - [Media storage](docs/adr/0010-media-storage.md)
   - [Rights model & clearance](docs/adr/0011-rights-model-and-clearance.md)
   - [Evidence anchoring](docs/adr/0012-evidence-anchoring.md)
+  - [Release authorization lifecycle](docs/adr/0013-release-authorization-lifecycle.md)
 
 ## Security notes
 

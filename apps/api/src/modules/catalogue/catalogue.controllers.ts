@@ -8,7 +8,7 @@ import { RequirePermissions } from '../rbac/permissions';
 import { MediaService } from '../storage/media.service';
 import { CatalogueService } from './catalogue.service';
 import {
-  AddPersonaReferenceDto, AddTrackDto, AuthorizeUploadDto, CreateArtistDto, CreateAssetDto, CreateCompositionVersionDto, CreatePersonaDto, CreateRecordingDto,
+  AddPersonaReferenceDto, AddTrackDto, ResolveRemediationDto, AuthorizeUploadDto, CreateArtistDto, CreateAssetDto, CreateCompositionVersionDto, CreatePersonaDto, CreateRecordingDto,
   CreateRecordingVersionDto, CreateReleaseDto, CreateVideoDto, CreateWorkDto, UpdateArtistDto, UpdatePersonaDto, UpdateRecordingDto, UpdateReleaseDto,
   UpdateVideoDto, UpdateWorkDto,
 } from './catalogue.dto';
@@ -117,9 +117,22 @@ export class ReleasesController {
   addTrack(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: AddTrackDto, @ClientInfo() cl: ClientMeta) { return this.c.addTrack(a, id, d, cl); }
   @Delete(':id/tracks/:trackId') @RequirePermissions('releases:manage') @HttpCode(HttpStatus.NO_CONTENT)
   removeTrack(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Param('trackId', ParseUUIDPipe) t: string, @ClientInfo() cl: ClientMeta) { return this.c.removeTrack(a, id, t, cl); }
+  /** History of every authorization (active and invalidated), each with the clearances it relied on. */
+  @Get(':id/authorizations') @RequirePermissions('catalogue:read') authorizations(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) { return this.clearance.authorizationHistory(a, id); }
+  /** Dry run: may this release be used for distribution or licensing right now? Informational; the database enforces it. */
+  @Get(':id/commercial-gate') @RequirePermissions('catalogue:read') gate(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) { return this.clearance.commercialGate(a, id); }
+  @Get(':id/remediations') @RequirePermissions('catalogue:read') remediations(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) { return this.clearance.listRemediations(a, id); }
   @Post(':id/submit') @RequirePermissions('releases:manage') @HttpCode(HttpStatus.OK)
   submit(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @ClientInfo() cl: ClientMeta) { return this.clearance.submitReleaseForReview(a, id, cl).then(() => ({ status: 'in_review' })); }
   /** A separate, human-controlled decision. The database re-checks the permission and every clearance. Nothing is distributed. */
   @Post(':id/authorize') @RequirePermissions('releases:authorize') @HttpCode(HttpStatus.OK)
   authorize(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @ClientInfo() cl: ClientMeta) { return this.clearance.authorizeRelease(a, id, cl); }
+}
+
+/** Remediation of a release that lost its legal basis after commercial use. A human decision. */
+@Controller('catalogue/remediations')
+export class RemediationsController {
+  constructor(private readonly clearance: ClearanceService) {}
+  @Post(':id/resolve') @RequirePermissions('releases:authorize') @HttpCode(HttpStatus.OK)
+  resolve(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() d: ResolveRemediationDto, @ClientInfo() cl: ClientMeta) { return this.clearance.resolveRemediation(a, id, d.note, cl); }
 }

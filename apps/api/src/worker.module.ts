@@ -4,6 +4,7 @@ import { DatabaseModule } from './database/database.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AgentsCoreModule } from './modules/agents/agents-core.module';
 import { EvidenceAnchorModule } from './modules/evidence-anchor/evidence-anchor.module';
+import { OutboxModule } from './modules/outbox/outbox.module';
 import { StorageModule } from './modules/storage/storage.module';
 
 /**
@@ -11,5 +12,5 @@ import { StorageModule } from './modules/storage/storage.module';
  * audit and agent domain services. No HTTP server, controllers or auth
  * guards — the worker is not reachable from the network.
  */
-@Module({ imports: [AppConfigModule, DatabaseModule, AuditModule, AgentsCoreModule, StorageModule, EvidenceAnchorModule] })
+@Module({ imports: [AppConfigModule, DatabaseModule, AuditModule, AgentsCoreModule, StorageModule, EvidenceAnchorModule, OutboxModule] })
 export class WorkerModule {}

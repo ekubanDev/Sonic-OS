@@ -171,7 +171,8 @@ describe('catalogue schema security (as sonic_app)', () => {
       const rel = (await c.query("INSERT INTO releases (tenant_id, title, release_type) VALUES ($1, 'EP', 'ep') RETURNING id", [A.tenantId])).rows[0].id;
       await c.query('INSERT INTO release_tracks (tenant_id, release_id, position, recording_id) VALUES ($1, $2, 1, $3)', [A.tenantId, rel, rec]);
       await c.query('SAVEPOINT s1');
-      await expect(c.query("UPDATE releases SET status = 'authorized' WHERE id = $1", [rel])).rejects.toThrow(/violates check constraint/);
+      // Refused twice over: the transition guard (019) and the CHECK that requires an authorization record.
+      await expect(c.query("UPDATE releases SET status = 'authorized' WHERE id = $1", [rel])).rejects.toThrow(/violates check constraint|cannot move from draft to authorized/);
       await c.query('ROLLBACK TO SAVEPOINT s1');
       await c.query('SAVEPOINT s2');
       await expect(c.query('UPDATE releases SET authorized_by = $2 WHERE id = $1', [rel, A.userId])).rejects.toThrow(/permission denied/);

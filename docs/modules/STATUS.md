@@ -6,6 +6,7 @@
 | 01.2 Authentication, multi-tenancy, RBAC | ✅ Complete | [auth API](../api/auth.md), ADR-0001…0005 |
 | 02 Hermes agent orchestration | ✅ Complete (see the open items below) | [agents API](../api/agents.md), ADR-0006…0008 |
 | 03 Catalogue, rights & originality | ✅ Complete (see the open items below) | [catalogue and rights API](../api/catalogue-rights.md), ADR-0009…0012 |
+| 04 Autonomous music production factory | 🚧 In progress: Step 0 (release authorization lifecycle) done | ADR-0013 |
 
 ## Module 02 — delivered
 
@@ -68,7 +69,7 @@
 ## Module 03 — open items
 
 1. **Audio fingerprinting:** no analyser or authorised reference corpus ships. Audio originality reports `not_run`. Needs a licensed fingerprint service or corpus, a corpus licence recorded as evidence, and a provider behind `AudioFingerprintProvider`.
-2. **Released items stay released:** a later rights change stops new authorizations and marks the clearance stale, but does not un-authorize or recall an already authorized release. Needs a recall workflow (Module 05 or later).
+2. ~~Released items stay released~~ — fixed in Module 04, Step 0 (ADR-0013): a rights change now invalidates the authorization, suspends the release (or opens a remediation if it was already used commercially), and blocks commercial operations. There is still no distribution module, so nothing is recalled downstream automatically; a person attests withdrawal.
 3. **Not legal advice:** the policy encodes explicit, auditable rules. It does not interpret law. Territory-specific rules (for example work-for-hire, termination rights) are not modelled.
 4. **No live research tool:** model output is `model_knowledge` and is labelled so.
 5. **Anchoring:** dev and test use Object Lock `GOVERNANCE` with one day retention. Production needs `COMPLIANCE`, at least 365 days, a separate account for the bucket and a verification alert. A rewrite before a chain's first anchor is not detectable.

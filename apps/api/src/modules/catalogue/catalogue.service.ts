@@ -199,7 +199,10 @@ export class CatalogueService {
 
   // --------------------------------------------------------------- releases ---
   private static readonly REL = `SELECT r.id, r.title, r.release_type AS "releaseType", r.status, r.artist_id AS "artistId", to_char(r.planned_release_date, 'YYYY-MM-DD') AS "plannedReleaseDate",
-      r.authorized_by AS "authorizedBy", r.authorized_at AS "authorizedAt", r.created_at AS "createdAt", r.updated_at AS "updatedAt" FROM releases r`;
+      r.authorized_by AS "authorizedBy", r.authorized_at AS "authorizedAt", r.authorization_id AS "authorizationId", r.distribution_status AS "distributionStatus",
+      EXISTS (SELECT 1 FROM release_remediations x WHERE x.release_id = r.id AND x.status = 'open') AS "remediationOpen",
+      (SELECT a.invalidation_reason FROM release_authorizations a WHERE a.release_id = r.id AND a.status = 'invalidated' ORDER BY a.invalidated_at DESC LIMIT 1) AS "lastInvalidationReason",
+      r.created_at AS "createdAt", r.updated_at AS "updatedAt" FROM releases r`;
   listReleases(auth: Ctx, status?: string) { return this.run(auth, (tx) => tx.many(`${CatalogueService.REL} WHERE ($1::text IS NULL OR r.status = $1) ORDER BY r.created_at DESC LIMIT 500`, [status ?? null])); }
   getRelease(auth: Ctx, id: string) {
     return this.run(auth, async (tx) => ({
@@ -218,7 +221,7 @@ export class CatalogueService {
   updateRelease(auth: Ctx, id: string, dto: { title?: string; releaseType?: string; artistId?: string; plannedReleaseDate?: string; status?: string }, client: ClientMeta) {
     return this.run(auth, async (tx) => {
       const cur = await this.getOr404<{ status: string }>(tx, 'SELECT status FROM releases WHERE id = $1 FOR UPDATE', id, 'Release');
-      if (cur.status === 'authorized') throw Errors.conflict('An authorised release cannot be edited');
+      if (cur.status === 'authorized' || cur.status === 'remediation') throw Errors.conflict(`A release that is ${cur.status} cannot be edited`);
       await this.write(auth, tx, 'release.updated', 'release', client, async () => {
         await tx.exec('UPDATE releases SET title = COALESCE($2, title), release_type = COALESCE($3, release_type), artist_id = COALESCE($4, artist_id), planned_release_date = COALESCE($5, planned_release_date), status = COALESCE($6, status) WHERE id = $1',
           [id, dto.title ?? null, dto.releaseType ?? null, dto.artistId ?? null, dto.plannedReleaseDate ?? null, dto.status ?? null]);

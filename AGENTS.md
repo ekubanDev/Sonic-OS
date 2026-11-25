@@ -72,6 +72,14 @@ Code lives in `apps/api/src/modules/{storage,catalogue,rights,originality,cleara
 9. **Evidence anchors** must stay in a separate Object Lock bucket. Production requires `ANCHOR_LOCK_MODE=COMPLIANCE`.
 10. **Every new tenant table** needs a composite `(id, tenant_id)` FK to each tenant parent, forced RLS, column-level grants and a cross-tenant test.
 
+### Release lifecycle rules (Module 04, Step 0 — binding)
+
+1. **A rights change must invalidate dependent authorizations in the same transaction.** Any new table or column that affects what is cleared needs a revision-bump trigger (see migration 020) and a test.
+2. **Only `release_request_commercial_operation()` may start distribution or licensing.** Never write `release_commercial_operations`, `distribution_status` or `authorization_id` any other way. Never bypass the gate or trust the invalidation trigger alone.
+3. **Authorization history is never deleted or edited.** Resuming a suspended or remediation release needs a new clearance and a new human `release_authorize()`.
+4. **State changes that others must hear about** write an `outbox_events` row in the same transaction. Consumers must be idempotent.
+5. **Lock order:** clearance rows first, release row last.
+
 ## Current Development Phase
 
 Module 01.2 — Authentication, Multi-Tenancy and RBAC: **complete**.

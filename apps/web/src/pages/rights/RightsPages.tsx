@@ -169,13 +169,19 @@ export function DisputesPage() {
   );
 }
 
+/** Mirrors the database CHECK on originality_results.finding. There is deliberately no "original" or "cleared" value. */
 const FINDING_COPY: Record<string, string> = {
-  no_match_in_authorised_corpora: 'No match found in the reference collections that were checked',
-  possible_overlap: 'Possible overlap — needs human review',
-  exact_duplicate: 'Exact duplicate of an existing file',
+  match_found: 'Match found — needs human review',
+  high_similarity: 'High similarity to a reference item — needs human review',
+  moderate_similarity: 'Moderate similarity to a reference item — worth a look',
+  no_match_found_in_corpus: 'No match found in the reference collection that was checked (not a finding of originality)',
+  inconclusive: 'Inconclusive',
   not_run: 'Not run — required reference data or tooling is not available',
-  informational: 'Informational',
+  inconsistency: 'Inconsistency in the recorded information',
+  requirement_unmet: 'A requirement is not met',
+  ok: 'Consistent with the recorded information',
 };
+const ADVERSE = new Set(['match_found', 'high_similarity', 'moderate_similarity', 'inconsistency', 'requirement_unmet']);
 
 /** Originality assessments. Results describe what was checked, never that something "is original". */
 export function OriginalityPage() {
@@ -223,7 +229,7 @@ export function OriginalityPage() {
               <Card.Body>
                 {detail.data.results?.map((r) => (
                   <div key={r.id} className="mb-3">
-                    <div><strong>{r.method}</strong> <span className="small text-secondary">v{r.methodVersion}</span> <Badge bg={r.finding === 'not_run' ? 'secondary' : r.finding === 'possible_overlap' || r.finding === 'exact_duplicate' ? 'warning' : 'light'} text="dark" className="border">{FINDING_COPY[r.finding] ?? r.finding}</Badge></div>
+                    <div><strong>{r.method}</strong> <span className="small text-secondary">v{r.methodVersion}</span> <Badge bg={r.finding === 'not_run' ? 'secondary' : ADVERSE.has(r.finding) ? 'warning' : 'light'} text="dark" className="border">{FINDING_COPY[r.finding] ?? r.finding}</Badge></div>
                     <div className="small">{r.summary}</div>
                     <div className="small text-secondary">Checked against: {r.referenceCorpusLabel}</div>
                   </div>

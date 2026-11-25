@@ -113,3 +113,8 @@ export class AddTrackDto {
   @IsUUID() recordingId!: string;
   @IsInt() @Min(1) @Max(500) position!: number;
 }
+
+export class ResolveRemediationDto {
+  /** What was done downstream (for example "Taken down from X on <date>"). Recorded as the human's attestation. */
+  @Trim() @IsString() @Length(10, 2000) note!: string;
+}
