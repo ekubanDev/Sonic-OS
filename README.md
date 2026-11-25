@@ -107,6 +107,7 @@ Integration tests drop and recreate the `sonic_test` database from migrations on
   - [Release authorization lifecycle](docs/adr/0013-release-authorization-lifecycle.md)
   - [Production domain & state machine](docs/adr/0014-production-domain-and-state-machine.md)
   - [Music provider gateway, provider research & audio pipeline](docs/adr/0015-music-provider-gateway-and-audio-pipeline.md)
+  - [Creative production agents](docs/adr/0016-creative-production-agents.md)
 
 ## Security notes
 

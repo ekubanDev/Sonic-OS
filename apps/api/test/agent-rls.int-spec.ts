@@ -51,10 +51,10 @@ describe('agent orchestration schema security (as sonic_app)', () => {
     await owner.end();
   });
 
-  it('catalogue: 15 system agents visible and read-only', async () => {
+  it('catalogue: 16 system agents visible and read-only (15 from Module 02 plus the Vocal Director from Module 04)', async () => {
     await asApp(app, ctxA(), async (c) => {
       const { rows } = await c.query('SELECT count(*)::int AS n FROM agent_definitions');
-      expect(rows[0].n).toBe(15);
+      expect(rows[0].n).toBe(16);
     });
     await expect(asApp(app, ctxA(), (c) => c.query("UPDATE agent_definitions SET status = 'active'"))).rejects.toThrow(/permission denied/);
     await expect(asApp(app, ctxA(), (c) => c.query('UPDATE agent_versions SET max_task_budget_micros = 999999999'))).rejects.toThrow(/permission denied/);

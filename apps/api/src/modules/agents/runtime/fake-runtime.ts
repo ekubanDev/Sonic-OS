@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { SAMPLE_AUDIO_PRODUCER_PLAN, SAMPLE_COMPOSITION, SAMPLE_LYRICS, SAMPLE_VOCAL_DIRECTION, withProductionBrief } from './creative-samples';
 import {
   AgentRuntime, RuntimeCapabilities, RuntimeError, RuntimeRunRequest, RuntimeRunState, RuntimeRunStatus, TokenUsage,
 } from './agent-runtime';
@@ -189,6 +190,14 @@ export function defaultFakeScript(req: RuntimeRunRequest): FakeBehaviour {
   }
   if (agentKey === 'rights_verifier') return final(SAMPLE_RIGHTS_ASSESSMENT);
   if (agentKey === 'market_scout') return final(SAMPLE_MARKET_RESEARCH);
-  if (agentKey === 'ar_director') return final(SAMPLE_ARTIST_CONCEPT);
+  if (agentKey === 'ar_director') {
+    // Production-brief mode is signalled in the task input's context (see the A&R Director 1.1.0 instructions).
+    // req.input is the assembled prompt text, so detect the mode by the (escaped) task input it embeds.
+    return final(/"mode"\s*:\s*"production_brief"/.test(req.input) ? withProductionBrief(SAMPLE_ARTIST_CONCEPT) : SAMPLE_ARTIST_CONCEPT);
+  }
+  if (agentKey === 'lyricist') return final(SAMPLE_LYRICS);
+  if (agentKey === 'composer') return final(SAMPLE_COMPOSITION);
+  if (agentKey === 'vocal_director') return final(SAMPLE_VOCAL_DIRECTION);
+  if (agentKey === 'audio_producer') return final(SAMPLE_AUDIO_PRODUCER_PLAN);
   return final({ summary: 'ok' });
 }

@@ -154,3 +154,21 @@ Up to 2 decimal places. The per-run limit can't exceed the monthly limit. The ch
 
 - `evidence.anchored`
 - `rights_*`, `ownership_claim.*`, `clearance.review_*`, `release.*`, `media_upload.*` (see the catalogue and rights services)
+
+
+## Module 04 additions: creative production agents
+
+Start with `POST /agent-runs` (`agentKey`, `objective`, `context`). Context is validated against the agent's input schema. All need `agents:run`; their tools additionally need the permission shown. See [ADR-0016](../adr/0016-creative-production-agents.md).
+
+| Agent | `context` | Extra permission for its tools |
+|---|---|---|
+| `lyricist` | `jobId`; optional `mode` (`draft`, `revision`), `languages[]`, `revisionNotes` | `production:read` (+ `catalogue:read` for personas) |
+| `composer` | `jobId`; optional `durationSeconds` (provider maximum), `revisionNotes` | `production:read` |
+| `vocal_director` | `jobId`; optional `revisionNotes` | `production:read`; `rights:read` to list voice consents |
+| `audio_producer` | `jobId`, `providerLimits` (supplied by SONIC) | `production:read` |
+| `ar_director` (1.1.0) | optional `mode: "production_brief"` returns `productionBrief` | `project:read`, `catalogue:read` |
+| `rights_verifier` (1.1.0) | exactly one of `subjectId` or `productionJobId` | `rights:read`, `production:read` |
+
+New read-only tools: `production.get_job`, `production.get_lyrics`, `production.get_composition_spec`, `production.get_job_provenance`, `production.get_quality_report`, `rights.list_voice_consents`, `catalogue.get_artist_persona`.
+
+Rules enforced after schema validation (one repair attempt, then the task fails): no imitation requests or links in prompts and lyrics, no voice cloning, persona voices need a consent id, mix and profile limits, and a required `productionBrief` in brief mode.

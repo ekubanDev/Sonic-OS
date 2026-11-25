@@ -2,6 +2,7 @@ import type { AuthContext } from '../../common/request-context';
 import type { Tx } from '../../database/database.service';
 import { loadSubjectSummary } from '../rights/subject-summary';
 import type { ToolSpec } from './tool-policy';
+import { PRODUCTION_TOOLS } from '../production/agents/production-tools';
 
 /**
  * SONIC-side tools that agents may REQUEST. Hermes never runs these: SONIC
@@ -147,5 +148,5 @@ const originalityGetResults: SonicTool = {
 };
 
 export const SONIC_TOOLS: ReadonlyMap<string, SonicTool> = new Map(
-  [projectsList, projectsCreateDraft, catalogueGetSubject, rightsGetSummary, rightsGetEvidence, rightsGetClearance, originalityGetResults].map((t) => [t.key, t]),
+  [projectsList, projectsCreateDraft, catalogueGetSubject, rightsGetSummary, rightsGetEvidence, rightsGetClearance, originalityGetResults, ...PRODUCTION_TOOLS].map((t) => [t.key, t]),
 );

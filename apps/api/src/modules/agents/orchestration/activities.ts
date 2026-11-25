@@ -13,6 +13,7 @@ import { validateAgainst } from '../output-validator';
 import { buildPrompt, parseEnvelope, ToolDescriptor } from '../prompting';
 import { AgentRegistryService, AgentVersionSpec } from '../registry.service';
 import { provenanceViolations } from '../source-provenance';
+import { creativeOutputViolations } from '../../production/agents/creative-output-checks';
 import { AGENT_RUNTIME, AgentRuntime, ModelSelection, RuntimeError, RuntimeRunStatus, TERMINAL_RUNTIME_STATES } from '../runtime/agent-runtime';
 import { parsePricing, priceUsage, PricingTable } from '../runtime/pricing';
 import { decideToolRequest } from '../tool-policy';
@@ -394,6 +395,8 @@ export class AgentActivities implements AgentActivitiesApi {
           : null,
       }));
       errors.push(...provenanceViolations(parsed.result, { succeededToolCalls: evidence.ok, upstreamSources: evidence.upstream }));
+      // Creative agents: semantic rules a JSON Schema cannot express (imitation requests, voice policy, processing limits).
+      errors.push(...creativeOutputViolations(spec.agentKey, parsed.result, { taskInput: task.input }));
     }
     if (errors.length) {
       await this.finishAttempt(args, attempt.id, 'completed', digest, { validation: errors }, false);

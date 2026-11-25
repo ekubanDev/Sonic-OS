@@ -210,6 +210,8 @@ describe('production audio services (real ffmpeg, Postgres, MinIO)', () => {
     });
     it('a transient failure leaves the session `running` (not failed) and a retry resumes the SAME session', async () => {
       const f = await fixture(normal({ seconds: 8 }));
+      // Warm the analysis with the real service so the flaky one reads the cached row: only the transcode step may fail (robust on a loaded machine).
+      await audio.analyzeVersion(ctx, f.jobId, f.versionId, 'source', f.outputId);
       // Fails only at the transcode step, like a tool timeout mid-run: version lookup and analysis work, the session is created.
       class TimingOutRunner extends FfmpegRunner {
         override async transform(): Promise<string> { throw new AudioToolError('ffmpeg exceeded the limit', 'timeout'); }

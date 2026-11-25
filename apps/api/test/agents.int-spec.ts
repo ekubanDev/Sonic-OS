@@ -57,11 +57,11 @@ describe('Agent orchestration (integration)', () => {
 
   // ------------------------------------------------------------ registry ---
   describe('agent registry', () => {
-    it('lists 15 agents; only the operational agents are active (Module 02: three; Module 03 adds the Rights Verifier), each with full metadata', async () => {
+    it('lists 15 agents; only the operational agents are active (Module 02: three; Module 03 adds the Rights Verifier; Module 04 adds the Lyricist, Composer, Vocal Director and Audio Producer), each with full metadata', async () => {
       const res = await t.http.get('/api/v1/agents').set(...bearer(viewer)).expect(200);
-      expect(res.body).toHaveLength(15);
+      expect(res.body).toHaveLength(16);
       const active = res.body.filter((a: { status: string }) => a.status === 'active').map((a: { key: string }) => a.key).sort();
-      expect(active).toEqual(['ar_director', 'market_scout', 'overseer', 'rights_verifier']);
+      expect(active).toEqual(['ar_director', 'audio_producer', 'composer', 'lyricist', 'market_scout', 'overseer', 'rights_verifier', 'vocal_director']);
       const scout = res.body.find((a: { key: string }) => a.key === 'market_scout');
       expect(scout).toMatchObject({
         version: '1.0.0', modelRoute: 'research', maxTaskBudgetMicros: 300000, timeoutSeconds: 300,
@@ -81,7 +81,7 @@ describe('Agent orchestration (integration)', () => {
     });
 
     it('refuses to run inactive agents', async () => {
-      const res = await startRun(owner, { agentKey: 'composer', objective: 'Write a song' }).expect(409);
+      const res = await startRun(owner, { agentKey: 'video_director', objective: 'Plan a music video' }).expect(409);
       expect(res.body.message).toMatch(/not operational/);
     });
   });
@@ -157,7 +157,7 @@ describe('Agent orchestration (integration)', () => {
           kind: 'plan', summary: 's', risks: [],
           steps: [
             { key: 'research', agent: 'market_scout', objective: 'r', dependsOn: [] },
-            { key: 'compose', agent: 'composer', objective: 'c', dependsOn: ['research'] },
+            { key: 'compose', agent: 'video_director', objective: 'c', dependsOn: ['research'] },
             { key: 'concept', agent: 'ar_director', objective: 'a', dependsOn: ['research'] },
           ],
         });
@@ -173,7 +173,7 @@ describe('Agent orchestration (integration)', () => {
       expect(byKey.compose).toMatchObject({ status: 'skipped', statusReason: expect.stringMatching(/not operational/) });
       expect(byKey.concept).toMatchObject({ status: 'failed' });
       expect(byKey.report.status).toBe('completed');
-      expect(h.fake.calls.some((c) => c.metadata.agentKey === 'composer')).toBe(false);
+      expect(h.fake.calls.some((c) => c.metadata.agentKey === 'video_director')).toBe(false);
     });
   });
 
@@ -351,7 +351,7 @@ describe('Agent orchestration (integration)', () => {
       await db.query(
         `INSERT INTO agent_versions (agent_id, version, is_current, instructions, model_config, input_schema, output_schema, max_task_budget_micros, timeout_seconds, max_tool_rounds)
          SELECT $1, '1.0.0', true, 'probe', '{}', input_schema, output_schema, 100000, 10, 0 FROM agent_versions v
-           JOIN agent_definitions x ON x.id = v.agent_id WHERE x.key = 'composer' AND x.tenant_id IS NULL
+           JOIN agent_definitions x ON x.id = v.agent_id WHERE x.key = 'video_director' AND x.tenant_id IS NULL
          ON CONFLICT (agent_id, version) DO NOTHING`, [d.id]);
       h.fake.setScript(() => ({ hang: true }));
       const created = await startRun(owner, { agentKey: 'slow_probe', objective: 'hang' }).expect(201);

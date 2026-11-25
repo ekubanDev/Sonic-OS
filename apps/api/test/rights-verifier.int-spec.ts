@@ -73,14 +73,14 @@ describe('Rights Verifier agent (integration)', () => {
   });
 
   describe('registry and tool boundary', () => {
-    it('is active at v1.0.0 with ONLY read-only tools, none needing approval, and the 0.1.0 placeholder is retained as history', async () => {
+    it('is active (current v1.1.0) with ONLY read-only tools, none needing approval, and earlier versions are retained as history', async () => {
       const agents = (await get(viewer, '/agents').expect(200)).body as { key: string; status: string; version: string; tools: { toolKey: string; requiresApproval: boolean; requiredPermission: string }[]; requiredPermissions: string[] }[];
       const rv = agents.find((a) => a.key === 'rights_verifier')!;
-      expect(rv).toMatchObject({ status: 'active', version: '1.0.0', requiredPermissions: ['agents:run', 'rights:read'] });
-      expect(rv.tools.map((x) => x.toolKey).sort()).toEqual(['catalogue.get_subject', 'originality.get_results', 'rights.get_clearance', 'rights.get_evidence', 'rights.get_summary']);
+      expect(rv).toMatchObject({ status: 'active', version: '1.1.0', requiredPermissions: ['agents:run', 'rights:read'] });
+      expect(rv.tools.map((x) => x.toolKey).sort()).toEqual(['catalogue.get_subject', 'originality.get_results', 'production.get_job', 'production.get_job_provenance', 'production.get_lyrics', 'production.get_quality_report', 'rights.get_clearance', 'rights.get_evidence', 'rights.get_summary', 'rights.list_voice_consents']);
       expect(rv.tools.every((x) => !x.requiresApproval)).toBe(true);
-      expect(rv.tools.every((x) => /\.get_/.test(x.toolKey))).toBe(true);   // no writers, by name and by registry
-      expect((await q<{ version: string; is_current: boolean }>("SELECT v.version, v.is_current FROM agent_versions v JOIN agent_definitions d ON d.id = v.agent_id WHERE d.key = 'rights_verifier' ORDER BY v.version")).map((v) => `${v.version}:${v.is_current}`)).toEqual(['0.1.0:false', '1.0.0:true']);
+      expect(rv.tools.every((x) => /\.(get_|list_)/.test(x.toolKey))).toBe(true);   // no writers, by name and by registry
+      expect((await q<{ version: string; is_current: boolean }>("SELECT v.version, v.is_current FROM agent_versions v JOIN agent_definitions d ON d.id = v.agent_id WHERE d.key = 'rights_verifier' ORDER BY v.version")).map((v) => `${v.version}:${v.is_current}`)).toEqual(['0.1.0:false', '1.0.0:false', '1.1.0:true']);
     });
 
     it('every seeded tool grant for every agent is a registered SONIC tool (no dangling grants)', async () => {
@@ -143,7 +143,7 @@ describe('Rights Verifier agent (integration)', () => {
 
       const reviews = (await get(manager, `/rights/subjects/${x.subjectId}/agent-reviews`).expect(200)).body;
       expect(reviews[0]).toMatchObject({
-        advisoryOnly: true, status: 'completed', agentVersion: '1.0.0', invalidReferences: [], disagreesWithPolicy: false,
+        advisoryOnly: true, status: 'completed', agentVersion: '1.1.0', invalidReferences: [], disagreesWithPolicy: false,
         assessment: { recommendedOutcome: 'NEEDS_REVIEW', riskLevel: 'medium', reasoningSummary: expect.any(String), evidenceRefs: [{ type: 'claim', id: x.claimId }, { type: 'evidence', id: x.evidenceId }] },
       });
       expect(await counts(x.subjectId)).toEqual(before);   // ownership, clearances, revision, releases: untouched

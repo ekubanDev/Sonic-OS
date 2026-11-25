@@ -90,7 +90,8 @@ Code lives in `apps/api/src/modules/{storage,catalogue,rights,originality,cleara
 6. **Persona or cloned voices need a valid voice consent.** No cloning provider is integrated; do not add one without an ADR and explicit sign-off.
 7. **Originals are preserved.** Processing creates new verified asset versions; never overwrite a provider output.
 8. **Provider output is untrusted input.** Store it only through `MediaService.ingestBytes` (same verification as an upload) and run ffmpeg only through `FfmpegRunner` (no shell, protocol and format whitelists, timeout). Never build ffmpeg arguments from free text.
-9. **Never assume provider capabilities.** Stems, vocals, lyrics, commercial rights, idempotency, cost reporting and spend caps are declared in `ProviderCapabilities` from the provider's official documentation, with `unknown` as the safe answer. Add a real adapter only with an ADR, the provider's terms read in full, and the workspace owner's account.
+9. **Creative agents have read tools only and never claim originality.** Their output is checked by `creative-output-checks.ts` (no imitation requests, no voice cloning, persona voices need a consent id). Never add a write tool, a spend tool or a provider-calling tool to them. Prompt hygiene is a heuristic screen, not proof of originality.
+10. **Never assume provider capabilities.** Stems, vocals, lyrics, commercial rights, idempotency, cost reporting and spend caps are declared in `ProviderCapabilities` from the provider's official documentation, with `unknown` as the safe answer. Add a real adapter only with an ADR, the provider's terms read in full, and the workspace owner's account.
 
 ## Current Development Phase
 

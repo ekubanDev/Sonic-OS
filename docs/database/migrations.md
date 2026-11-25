@@ -59,6 +59,7 @@ After migrating, the runner sets the `sonic_app` login password from `APP_DB_PAS
 | `020_rights_dependency_coverage` | 04 | Revision bumps for holder edits, new lyrics, new recording versions, newly verified media, re-pointed recordings, persona references and royalty allocations. Adverse originality findings stale the current clearance. |
 | `021_production` | 04 | The production domain: `production_jobs`, `production_briefs`, `production_plans`, `lyric_versions`, `composition_specs`, `generation_requests`, `generation_attempts`, `generation_outputs`, `audio_stems`, `audio_analysis`, `mixing_sessions`, `mastering_jobs`, `quality_assessments`, `production_reviews`, `production_approvals`, `provider_usage_records`, `production_job_events`. Immutable numbered versions with content digests; honesty constraints (simulated, AI opinion, derived stems, non-destructive processing). |
 | `022_production_rls` | 04 | Forced RLS and grants; `production_transitions` and the transition guard; plan-approval, generation-request, asset and open-job guards; `production_record_approval()`; permissions `production:read/write/approve`, `production_costs:read`. |
+| `023_creative_agents` | 04 | Lyricist 1.0.0, Composer 1.0.0, Audio Producer 1.0.0 and Vocal Director 1.0.0 (new definition), all activated; A&R Director 1.1.0 (optional `productionBrief`); Rights Verifier 1.1.0 (production-job mode). Capabilities and read-only tool grants. |
 
 ## Database roles
 
