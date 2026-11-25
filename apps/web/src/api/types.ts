@@ -11,7 +11,8 @@ export type Permission =
   | 'agents:read' | 'agents:run' | 'agents:manage'
   | 'approvals:decide' | 'budgets:read' | 'budgets:manage' | 'agent_logs:read'
   | 'catalogue:read' | 'catalogue:write' | 'catalogue:archive' | 'media:upload' | 'media:download' | 'releases:manage'
-  | 'rights:read' | 'rights:write' | 'rights:review' | 'consent:manage' | 'originality:read' | 'originality:run' | 'releases:authorize';
+  | 'rights:read' | 'rights:write' | 'rights:review' | 'consent:manage' | 'originality:read' | 'originality:run' | 'releases:authorize'
+  | 'production:read' | 'production:write' | 'production:approve' | 'production_costs:read';
 
 export interface TokenResponse {
   accessToken: string;

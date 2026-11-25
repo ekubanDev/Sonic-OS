@@ -80,6 +80,16 @@ Code lives in `apps/api/src/modules/{storage,catalogue,rights,originality,cleara
 4. **State changes that others must hear about** write an `outbox_events` row in the same transaction. Consumers must be idempotent.
 5. **Lock order:** clearance rows first, release row last.
 
+### Music production rules (Module 04 — binding)
+
+1. **Production state changes go through the state machine** (`production_transitions`). Never bypass the transition trigger or disable it outside tests.
+2. **Only `production_record_approval()` writes approvals**, and only for a person acting through the approvals endpoint. Agents and automation never approve plans, spend or final results.
+3. **No spend without an approved plan.** Generation requests must follow the current human-approved plan and stay within its maximum exposure. If a provider cannot cap spending, the plan is `unbounded_by_provider` and an approver must accept that explicitly.
+4. **Label simulated output as simulated** everywhere (`simulated` columns, UI, reports). Never present simulated audio as real generation.
+5. **AI artistic assessments are opinions.** Never show them as pass/fail, and never merge them with technical checks.
+6. **Persona or cloned voices need a valid voice consent.** No cloning provider is integrated; do not add one without an ADR and explicit sign-off.
+7. **Originals are preserved.** Processing creates new verified asset versions; never overwrite a provider output.
+
 ## Current Development Phase
 
 Module 01.2 — Authentication, Multi-Tenancy and RBAC: **complete**.

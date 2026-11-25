@@ -44,6 +44,11 @@ export const PERMISSIONS = [
   'originality:read',
   'originality:run',
   'releases:authorize',
+  // Module 04 — production (022_production_rls.sql)
+  'production:read',
+  'production:write',
+  'production:approve',
+  'production_costs:read',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
