@@ -3,6 +3,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   IsUrl,
@@ -262,6 +263,27 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(1024)
   MEDIA_MAX_BYTES = 5368709120;
+
+  // ---- Module 04: audio tooling (ffmpeg/ffprobe must be installed on the worker host)
+  @IsString() @IsNotEmpty()
+  FFMPEG_PATH = 'ffmpeg';
+
+  @IsString() @IsNotEmpty()
+  FFPROBE_PATH = 'ffprobe';
+
+  /** Hard wall-clock limit for one ffmpeg/ffprobe run. Provider output is untrusted input to these tools. */
+  @Transform(({ value }) => Number(value ?? 120))
+  @IsInt() @Min(5) @Max(3600)
+  AUDIO_PROCESS_TIMEOUT_SECONDS = 120;
+
+  /** Refuse to process files larger than this (bytes). */
+  @Transform(({ value }) => Number(value ?? 268435456))
+  @IsInt() @Min(1024)
+  AUDIO_MAX_INPUT_BYTES = 268435456;
+
+  /** Comma-separated music providers to enable. Only keys with an adapter are accepted ('simulated' = the labelled test double). */
+  @IsString() @IsNotEmpty()
+  MUSIC_PROVIDERS = 'simulated';
 }
 
 /** Placeholder fragments from .env.example that must never reach runtime. */

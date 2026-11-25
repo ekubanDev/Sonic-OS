@@ -212,6 +212,32 @@ export class MediaService {
   }
 
   /**
+   * Stores bytes that SONIC itself obtained (for example a provider's generated audio) through the SAME trust
+   * path as a browser upload: declare -> write to quarantine -> the server re-reads the object and verifies size,
+   * SHA-256 and sniffed type -> only then does the version become `verified`. Server-produced bytes get no shortcut:
+   * a provider could return a mislabelled or oversized file as easily as a user can.
+   *
+   * Idempotent per `idempotencyKey` (use a deterministic key such as `gen:<attemptId>:<index>`): a retry after a
+   * crash returns the already-verified asset, or resumes an unfinished upload, and never creates a second asset.
+   */
+  async ingestBytes(
+    auth: AuthContext,
+    p: { name: string; assetKind: AssetKind; filename: string; mimeType: string; bytes: Buffer; idempotencyKey: string },
+    client: ClientMeta,
+  ): Promise<AssetView> {
+    const sha256 = createHash('sha256').update(p.bytes).digest('hex');
+    const prior = await this.db.withContext(this.ctx(auth), (tx) => tx.maybeOne<{ id: string; asset_id: string; status: string; quarantine_key: string }>(
+      'SELECT id, asset_id, status, quarantine_key FROM media_uploads WHERE idempotency_key = $1', [p.idempotencyKey]));
+    if (prior?.status === 'finalized') return this.getAsset(auth, prior.asset_id);
+
+    const assetId = prior?.asset_id ?? (await this.createAsset(auth, { name: p.name, assetKind: p.assetKind }, client)).id;
+    const authorization = await this.authorizeUpload(auth, assetId, { filename: p.filename, mimeType: p.mimeType, sizeBytes: p.bytes.length, sha256 }, p.idempotencyKey, client);
+    const quarantineKey = prior?.quarantine_key ?? `quarantine/t/${auth.tenantId}/${authorization.uploadId}`;
+    await this.withStorage(() => this.store.put(quarantineKey, p.bytes, { contentType: authorization.upload.headers['content-type'] ?? p.mimeType, sha256Hex: sha256 }));
+    return this.completeUpload(auth, authorization.uploadId, client);
+  }
+
+  /**
    * Step 2: finalise. The server re-reads the quarantined object and verifies
    * size, SHA-256 and sniffed content type before anything is marked usable.
    */

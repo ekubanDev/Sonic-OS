@@ -106,6 +106,7 @@ Integration tests drop and recreate the `sonic_test` database from migrations on
   - [Evidence anchoring](docs/adr/0012-evidence-anchoring.md)
   - [Release authorization lifecycle](docs/adr/0013-release-authorization-lifecycle.md)
   - [Production domain & state machine](docs/adr/0014-production-domain-and-state-machine.md)
+  - [Music provider gateway, provider research & audio pipeline](docs/adr/0015-music-provider-gateway-and-audio-pipeline.md)
 
 ## Security notes
 

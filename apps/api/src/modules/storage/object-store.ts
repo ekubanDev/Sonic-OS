@@ -65,6 +65,11 @@ export interface ObjectStore {
   head(key: string): Promise<ObjectHead | null>;
   /** Streams the object body. Throws StorageError(not_found) if missing. */
   read(key: string): Promise<AsyncIterable<Uint8Array>>;
+  /**
+   * Server-side write (used for files SONIC itself produces, such as provider output). The store verifies the
+   * SHA-256 where supported; MediaService then verifies again before the object counts as usable.
+   */
+  put(key: string, body: Buffer, p: { contentType: string; sha256Hex: string }): Promise<void>;
   copy(sourceKey: string, destKey: string): Promise<void>;
   /** Deleting a missing object is not an error. */
   delete(key: string): Promise<void>;

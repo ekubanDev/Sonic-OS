@@ -10,6 +10,7 @@ import { DatabaseModule } from './database/database.module';
 import { HealthController } from './health.controller';
 import { EvidenceAnchorModule } from './modules/evidence-anchor/evidence-anchor.module';
 import { OutboxModule } from './modules/outbox/outbox.module';
+import { ProductionModule } from './modules/production/production.module';
 import { AgentsModule } from './modules/agents/agents.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -73,6 +74,7 @@ const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
     RightsModule,
     EvidenceAnchorModule,
     OutboxModule,
+    ProductionModule,
   ],
   controllers: [HealthController],
   providers: [

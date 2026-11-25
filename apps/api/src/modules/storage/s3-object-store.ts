@@ -127,6 +127,17 @@ export class S3ObjectStore implements ObjectStore {
     }
   }
 
+  async put(key: string, body: Buffer, p: { contentType: string; sha256Hex: string }): Promise<void> {
+    try {
+      await this.s3.send(new PutObjectCommand({
+        Bucket: this.cfg.bucket, Key: key, Body: body, ContentType: p.contentType,
+        ChecksumSHA256: Buffer.from(p.sha256Hex, 'hex').toString('base64'),
+      }));
+    } catch (e) {
+      throw this.wrap(e);
+    }
+  }
+
   async copy(sourceKey: string, destKey: string): Promise<void> {
     try {
       await this.s3.send(new CopyObjectCommand({

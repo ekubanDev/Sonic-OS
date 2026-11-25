@@ -1,9 +1,9 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import {
   LifecycleRule, ObjectHead, ObjectStore, PresignedRequest, PresignGetParams, PresignPutParams, StorageError,
 } from './object-store';
 
-type Op = 'head' | 'read' | 'copy' | 'delete' | 'ensureReady';
+type Op = 'head' | 'read' | 'copy' | 'delete' | 'ensureReady' | 'put';
 
 /**
  * In-memory ObjectStore for unit tests: deterministic, with failure
@@ -92,6 +92,12 @@ export class FakeObjectStore implements ObjectStore {
     return (async function* () {
       for (let i = 0; i < o.body.length; i += 64 * 1024) yield o.body.subarray(i, i + 64 * 1024);
     })();
+  }
+
+  async put(key: string, body: Buffer, p: { contentType: string; sha256Hex: string }): Promise<void> {
+    this.maybeFail('put');
+    if (createHash('sha256').update(body).digest('hex') !== p.sha256Hex) throw new StorageError('checksum mismatch on put', 'invalid', false);
+    this.objects.set(key, { body, contentType: p.contentType });
   }
 
   async copy(sourceKey: string, destKey: string): Promise<void> {
