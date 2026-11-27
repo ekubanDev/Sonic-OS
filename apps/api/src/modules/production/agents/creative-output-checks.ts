@@ -72,6 +72,21 @@ export function creativeOutputViolations(agentKey: string, output: unknown, c: C
       }
       return errors;
     }
+    case 'quality_reviewer': {
+      const errors: string[] = [];
+      const dims = o.dimensions as { dimension: string; outcome: string; basis: string }[];
+      const seen = new Set(dims.map((d) => d.dimension));
+      if (seen.size !== dims.length) errors.push('Each dimension must appear exactly once.');
+      // Hearing is impossible: anything that needs listening must be reported as not assessed, with no basis.
+      const voc = dims.find((d) => d.dimension === 'vocal_intelligibility');
+      if (voc && (voc.outcome !== 'not_assessed' || voc.basis !== 'none')) errors.push('vocal_intelligibility cannot be judged without listening: outcome must be "not_assessed" and basis "none".');
+      for (const d of dims) if (d.outcome === 'not_assessed' && d.basis !== 'none') errors.push(`${d.dimension} is not_assessed, so its basis must be "none".`);
+      for (const d of dims) if (d.outcome !== 'not_assessed' && d.basis === 'none') errors.push(`${d.dimension} has an opinion but no basis; name what you read (brief, lyrics, composition_spec or measurements).`);
+      const assessed = dims.filter((d) => d.outcome !== 'not_assessed').length;
+      if (o.overall === 'positive' && assessed < 3) errors.push('overall cannot be "positive" when fewer than three dimensions could be assessed.');
+      if (!/\b(did not|cannot|can not|could not|never)\b[^.]{0,40}\b(listen|hear)/i.test(o.basisStatement)) errors.push('basisStatement must say plainly that you did not listen to the audio.');
+      return errors;
+    }
     case 'ar_director': {
       if (input.mode === 'production_brief') {
         const b = o.productionBrief;

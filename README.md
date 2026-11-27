@@ -109,6 +109,7 @@ Integration tests drop and recreate the `sonic_test` database from migrations on
   - [Music provider gateway, provider research & audio pipeline](docs/adr/0015-music-provider-gateway-and-audio-pipeline.md)
   - [Creative production agents](docs/adr/0016-creative-production-agents.md)
   - [Production workflow & provider spend](docs/adr/0017-production-workflow-and-spend.md)
+  - [AI artistic assessment & cost visibility](docs/adr/0018-ai-artistic-assessment-and-cost-visibility.md)
 
 ## Security notes
 

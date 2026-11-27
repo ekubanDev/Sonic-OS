@@ -68,7 +68,7 @@ export class ProductionActivities {
   toActivities(): ProductionActivitiesApi {
     const names: (keyof ProductionActivitiesApi)[] = [
       'preflight', 'ensureBrief', 'runCreative', 'buildPlan', 'readDecision', 'markApproved', 'beginGeneration', 'generateVariant', 'beginProcessing', 'processOutput',
-      'beginQualityReview', 'runQualityChecks', 'registerProvenance', 'beginRightsReview', 'runRightsReview', 'beginHumanReview', 'registerInCatalogue', 'completeJob',
+      'beginQualityReview', 'runQualityChecks', 'runArtisticAssessment', 'registerProvenance', 'beginRightsReview', 'runRightsReview', 'beginHumanReview', 'registerInCatalogue', 'completeJob',
       'needsRevision', 'failJob', 'cleanupAfterCancel',
     ];
     return Object.fromEntries(names.map((n) => [n, (this[n] as (...a: unknown[]) => unknown).bind(this)])) as unknown as ProductionActivitiesApi;
@@ -227,58 +227,73 @@ export class ProductionActivities {
     const keys = this.providers.keys();
     const primary = this.providers.get(keys[0]);
     const caps = await primary.capabilities();
-    return this.as(ref, async (tx, auth) => {
-      const job = await this.job(tx, ref.jobId, true);
+
+    // 1) READ (short transaction). Nothing slow happens while a transaction is open: provider calls come next, outside it.
+    const data = await this.as(ref, async (tx) => {
+      const job = await this.job(tx, ref.jobId);
       if (job.status === 'planned' && job.current_plan_id) {                       // a retry after the plan was stored
         const p = await this.plan(tx, job);
         const gen = this.step<Row>(p, 'generate');
-        return { planId: p.id, version: p.version, exposureClass: p.exposure_class as PlanResult['exposureClass'], estimatedMicros: Number(gen.estimatedMicros), maxExposureMicros: Number(p.max_exposure_micros), variants: Number(gen.variants) };
+        return { existing: { planId: p.id, version: p.version, exposureClass: p.exposure_class as PlanResult['exposureClass'], estimatedMicros: Number(gen.estimatedMicros), maxExposureMicros: Number(p.max_exposure_micros), variants: Number(gen.variants) } as PlanResult };
       }
       const spec = await tx.maybeOne<{ id: string; spec: Row; lyric_version_id: string | null }>('SELECT id, spec, lyric_version_id FROM composition_specs WHERE job_id = $1 ORDER BY version DESC LIMIT 1', [ref.jobId]);
       const brief = await tx.maybeOne<{ id: string }>('SELECT id FROM production_briefs WHERE job_id = $1 ORDER BY version DESC LIMIT 1', [ref.jobId]);
       const lyrics = await tx.maybeOne<{ sections: { name: string; lines: string[] }[] }>('SELECT sections FROM lyric_versions WHERE job_id = $1 ORDER BY version DESC LIMIT 1', [ref.jobId]);
-      if (!spec || !brief) return { refused: 'The brief or composition specification is missing' };
+      const voiceId = (spec?.spec.vocalDirection as { voiceIdentity?: { mode?: string; consentRecordId?: string | null } } | undefined)?.voiceIdentity;
+      const consent = voiceId?.consentRecordId
+        ? await tx.maybeOne<{ status: string; ai: boolean; ok: boolean }>("SELECT status, ai_synthesis_permitted AS ai, (valid_from <= current_date AND (valid_to IS NULL OR valid_to >= current_date)) AS ok FROM consent_records WHERE id = $1 AND consent_kind = 'voice'", [voiceId.consentRecordId])
+        : null;
+      return { job, spec, brief, lyrics, voiceId, consent };
+    });
+    if ('existing' in data && data.existing) return data.existing;
+    const { job, spec, brief, lyrics, voiceId, consent } = data as Required<Omit<typeof data, 'existing'>>;
+    if (!spec || !brief) return { refused: 'The brief or composition specification is missing' };
 
-      const strategy = apOut.generationStrategy as { variants: number; durationSeconds: number; instrumentalOnly: boolean };
-      const vocals = (spec.spec.vocals as { present?: boolean } | undefined)?.present !== false;
-      const instrumental = strategy.instrumentalOnly || !vocals;
-      const model = caps.models.find((m) => m.kinds.includes(instrumental ? 'instrumental' : 'full_song')) ?? caps.models[0];
-      const duration = Math.max(model.minDurationSeconds, Math.min(model.maxDurationSeconds, strategy.durationSeconds));
-      const voiceId = (spec.spec.vocalDirection as { voiceIdentity?: { mode?: string; consentRecordId?: string | null } } | undefined)?.voiceIdentity;
-      const voiceMode = (instrumental ? 'none' : voiceId?.mode ?? 'generic_voice') as GenerationInput['voice']['mode'];
-      const input: GenerationInput = {
-        requestKey: 'plan', modelKey: model.modelKey, kind: instrumental ? 'instrumental' : 'full_song', prompt: String(spec.spec.generationPrompt),
-        ...(model.supportsLyrics && lyrics && !instrumental ? { lyrics: lyrics.sections.map((s) => `[${s.name}]\n${s.lines.join('\n')}`).join('\n\n') } : {}),
-        durationSeconds: duration, variants: 1, instrumental, outputFormat: model.outputFormats[0], voice: { mode: voiceMode }, maxCostMicros: null,
-      };
-      const invalid = validateAgainstCapabilities(input, caps);
-      if (invalid) return { refused: `The configured provider cannot do what the plan needs: ${invalid.message}` };
-      if (voiceMode === 'persona_voice' || voiceMode === 'cloned_voice') {
-        const c = voiceId?.consentRecordId
-          ? await tx.maybeOne<{ status: string; ai: boolean; ok: boolean }>("SELECT status, ai_synthesis_permitted AS ai, (valid_from <= current_date AND (valid_to IS NULL OR valid_to >= current_date)) AS ok FROM consent_records WHERE id = $1 AND consent_kind = 'voice'", [voiceId.consentRecordId])
-          : null;
-        if (!c || c.status !== 'active' || !c.ai || !c.ok) return { refused: 'A persona voice was proposed but there is no active voice consent that permits AI synthesis. Record the consent, or use a generic voice.' };
-      }
+    // 2) COMPUTE (no transaction): capability checks and provider estimates.
+    const strategy = apOut.generationStrategy as { variants: number; durationSeconds: number; instrumentalOnly: boolean };
+    const vocals = (spec.spec.vocals as { present?: boolean } | undefined)?.present !== false;
+    const instrumental = strategy.instrumentalOnly || !vocals;
+    const model = caps.models.find((m) => m.kinds.includes(instrumental ? 'instrumental' : 'full_song')) ?? caps.models[0];
+    const duration = Math.max(model.minDurationSeconds, Math.min(model.maxDurationSeconds, strategy.durationSeconds));
+    const voiceMode = (instrumental ? 'none' : voiceId?.mode ?? 'generic_voice') as GenerationInput['voice']['mode'];
+    const input: GenerationInput = {
+      requestKey: 'plan', modelKey: model.modelKey, kind: instrumental ? 'instrumental' : 'full_song', prompt: String(spec.spec.generationPrompt),
+      ...(model.supportsLyrics && lyrics && !instrumental ? { lyrics: lyrics.sections.map((x) => `[${x.name}]\n${x.lines.join('\n')}`).join('\n\n') } : {}),
+      durationSeconds: duration, variants: 1, instrumental, outputFormat: model.outputFormats[0], voice: { mode: voiceMode }, maxCostMicros: null,
+    };
+    const invalid = validateAgainstCapabilities(input, caps);
+    if (invalid) return { refused: `The configured provider cannot do what the plan needs: ${invalid.message}` };
+    if (voiceMode === 'persona_voice' || voiceMode === 'cloned_voice') {
+      if (!consent || consent.status !== 'active' || !consent.ai || !consent.ok) return { refused: 'A persona voice was proposed but there is no active voice consent that permits AI synthesis. Record the consent, or use a generic voice.' };
+    }
+    const failovers = (await this.providers.eligibleFailovers(keys[0], keys.slice(1))).slice(0, MAX_FAILOVER_PROVIDERS);
+    const est = (await primary.estimateCost(input)).micros;
+    const variants = fitVariants(Math.min(strategy.variants, model.maxVariantsPerRequest), est, failovers.length, Number(job.max_exposure_micros));
+    if (variants === null) {
+      const one = computeExposure({ variants: 1, estimatePerAttempt: est, failoverProviders: failovers.length }).maxExposureMicros;
+      return { refused: `Even one variant could cost up to ${one} micro-dollars (including retries), above this job's limit of ${job.max_exposure_micros}. Raise the limit or shorten the track.` };
+    }
+    const exp = computeExposure({ variants, estimatePerAttempt: est, failoverProviders: failovers.length });
+    const exposureClass = caps.spendLimit.maxCostEnforced ? 'bounded' : 'unbounded_by_provider';
+    const limits = { maxDurationSeconds: model.maxDurationSeconds, maxVariants: model.maxVariantsPerRequest, maxCostEnforced: caps.spendLimit.maxCostEnforced, parameters: caps.spendLimit.parameters, failover: failovers.map((f) => f.provider.key) };
+    const process = apOut.processingPlan as { mix?: MixParams; masteringProfile: string; deliveryFormats: string[] };
+    const steps = [
+      { key: 'brief', owner: 'agent:ar_director or a person' }, { key: 'lyrics', owner: 'agent:lyricist' }, { key: 'composition', owner: 'agent:composer' }, { key: 'vocal_direction', owner: 'agent:vocal_director' },
+      { key: 'audio_plan', owner: 'agent:audio_producer', summary: apOut.summary },
+      { key: 'generate', owner: 'provider', providerKeys: [keys[0], ...failovers.map((f) => f.provider.key)], variants, durationSeconds: duration, instrumental, outputFormat: input.outputFormat, estimatePerAttemptMicros: est, estimatedMicros: exp.estimatedMicros, requestMicros: exp.requestMicros, maxAttemptsPerRequest: MAX_ATTEMPTS_PER_REQUEST, voiceMode, voiceConsentRecordId: voiceId?.consentRecordId ?? null },
+      { key: 'process', owner: 'sonic', mix: process.mix ?? {}, masteringProfile: process.masteringProfile, deliveryFormats: process.deliveryFormats },
+      { key: 'quality_checks', owner: 'sonic' }, { key: 'artistic_opinion', owner: 'agent:quality_reviewer (labelled opinion; never gates)' }, { key: 'provenance', owner: 'sonic' }, { key: 'rights_review', owner: 'agent:rights_verifier + originality checks' },
+      { key: 'human_review', owner: 'a person' }, { key: 'catalogue_registration', owner: 'sonic, after human approval' },
+    ];
 
-      const failovers = (await this.providers.eligibleFailovers(keys[0], keys.slice(1))).slice(0, MAX_FAILOVER_PROVIDERS);
-      const est = (await primary.estimateCost(input)).micros;
-      const variants = fitVariants(Math.min(strategy.variants, model.maxVariantsPerRequest), est, failovers.length, Number(job.max_exposure_micros));
-      if (variants === null) {
-        const one = computeExposure({ variants: 1, estimatePerAttempt: est, failoverProviders: failovers.length }).maxExposureMicros;
-        return { refused: `Even one variant could cost up to ${one} micro-dollars (including retries), above this job's limit of ${job.max_exposure_micros}. Raise the limit or shorten the track.` };
+    // 3) WRITE (short transaction): re-check the job, store the plan, move it to planned, queue the notification.
+    return this.as(ref, async (tx, auth) => {
+      const cur = await this.job(tx, ref.jobId, true);
+      if (cur.status === 'planned' && cur.current_plan_id) {
+        const p = await this.plan(tx, cur);
+        return { planId: p.id, version: p.version, exposureClass: p.exposure_class as PlanResult['exposureClass'], estimatedMicros: exp.estimatedMicros, maxExposureMicros: Number(p.max_exposure_micros), variants };
       }
-      const exp = computeExposure({ variants, estimatePerAttempt: est, failoverProviders: failovers.length });
-      const exposureClass = caps.spendLimit.maxCostEnforced ? 'bounded' : 'unbounded_by_provider';
-      const limits = { maxDurationSeconds: model.maxDurationSeconds, maxVariants: model.maxVariantsPerRequest, maxCostEnforced: caps.spendLimit.maxCostEnforced, parameters: caps.spendLimit.parameters, failover: failovers.map((f) => f.provider.key) };
-      const process = apOut.processingPlan as { mix?: MixParams; masteringProfile: string; deliveryFormats: string[] };
-      const steps = [
-        { key: 'brief', owner: 'agent:ar_director or a person' }, { key: 'lyrics', owner: 'agent:lyricist' }, { key: 'composition', owner: 'agent:composer' }, { key: 'vocal_direction', owner: 'agent:vocal_director' },
-        { key: 'audio_plan', owner: 'agent:audio_producer', summary: apOut.summary },
-        { key: 'generate', owner: 'provider', providerKeys: [keys[0], ...failovers.map((f) => f.provider.key)], variants, durationSeconds: duration, instrumental, outputFormat: input.outputFormat, estimatePerAttemptMicros: est, estimatedMicros: exp.estimatedMicros, requestMicros: exp.requestMicros, maxAttemptsPerRequest: MAX_ATTEMPTS_PER_REQUEST, voiceMode, voiceConsentRecordId: voiceId?.consentRecordId ?? null },
-        { key: 'process', owner: 'sonic', mix: process.mix ?? {}, masteringProfile: process.masteringProfile, deliveryFormats: process.deliveryFormats },
-        { key: 'quality_checks', owner: 'sonic' }, { key: 'provenance', owner: 'sonic' }, { key: 'rights_review', owner: 'agent:rights_verifier + originality checks' },
-        { key: 'human_review', owner: 'a person' }, { key: 'catalogue_registration', owner: 'sonic, after human approval' },
-      ];
+      if (!['draft', 'needs_revision'].includes(cur.status)) throw fail(`The job is ${cur.status} and cannot be planned`, 'JobState');
       const plan = await tx.one<{ id: string; version: number }>(
         `INSERT INTO production_plans (tenant_id, job_id, brief_id, steps, provider_key, model_key, simulated, estimated_cost_micros, max_exposure_micros, exposure_class, provider_limits, author_kind, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'agent', $12) RETURNING id, version`,
@@ -599,6 +614,35 @@ export class ProductionActivities {
       if (report.overall === 'fail' || (report.overall === 'warn' && worst === 'pass')) worst = report.overall;
     }
     return { overall: worst, usableOutputs: usable };
+  }
+
+  /**
+   * The AI artistic opinion (see migration 025). Recorded as its OWN kind of assessment with the model that gave it, never
+   * as pass/fail, never gating. If the agent cannot produce a valid opinion the production simply continues without one:
+   * an opinion is optional, and a failed opinion must never stop or fake a production.
+   */
+  async runArtisticAssessment(ref: ProductionRef): Promise<{ recorded: boolean; outcome?: string }> {
+    let result: { runId: string; output: Row };
+    try {
+      result = await this.runAgent(ref, 'quality_reviewer', { jobId: ref.jobId }, 'Give your labelled, document-based artistic opinion on this production. You cannot hear the audio.', `prod:${ref.jobId}:${ref.runSeq}:artistic`);
+    } catch (e) {
+      if (e instanceof ApplicationFailure && e.type === 'AgentFailed') {
+        this.logger.warn(`No artistic opinion for job ${ref.jobId}: ${e.message}`);
+        return { recorded: false };
+      }
+      throw e;
+    }
+    const { runId, output } = result;
+    await this.sys(ref, async (tx) => {
+      const used = await tx.maybeOne<{ provider: string | null; model: string | null }>('SELECT provider, model FROM model_usage WHERE run_id = $1 ORDER BY created_at LIMIT 1', [runId]);
+      await tx.exec(
+        `INSERT INTO quality_assessments (tenant_id, job_id, assessment_kind, method, method_version, thresholds, evidence, outcome, summary, model_provider, model_name, model_version, agent_run_id)
+         SELECT $1, $2, 'ai_artistic', 'document-based-review', '1.0.0', '{}', $3, $4, $5, $6, $7, $8, $9
+          WHERE NOT EXISTS (SELECT 1 FROM quality_assessments WHERE job_id = $2 AND agent_run_id = $9)`,
+        [ref.tenantId, ref.jobId, JSON.stringify({ listenedToAudio: false, basisStatement: output.basisStatement, dimensions: output.dimensions, limitations: output.limitations, inputs: ['brief', 'lyrics', 'composition_spec', 'technical measurements'] }),
+          output.overall, String(output.summary).slice(0, 1900), used?.provider ?? 'unreported', used?.model ?? 'unreported', used?.model ?? 'unreported', runId]);
+    });
+    return { recorded: true, outcome: String(output.overall) };
   }
 
   private measurements(a: AnalysisView): AudioMeasurements {

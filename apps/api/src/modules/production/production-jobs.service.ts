@@ -170,17 +170,24 @@ export class ProductionJobsService {
     // The whole pipeline runs AS the person who starts it, so they must be allowed to do every step. Fail fast, before anything is spent.
     const missing = PERMISSIONS_TO_PRODUCE.filter((p) => !a.permissions.has(p));
     if (missing.length) throw Errors.forbidden(`Starting a production needs these permissions, because every step runs as you: ${missing.join(', ')}`);
+    // Waiting for a previous run to close needs Temporal and a pause: neither may happen inside a transaction, so read first,
+    // wait outside, then take the row lock and re-check that nothing changed (two simultaneous starts: the second sees run_seq moved).
+    const seen = await this.run(a, async (tx) => {
+      const j = await tx.maybeOne<{ status: string; created_by: string | null; run_seq: number }>('SELECT status, created_by, run_seq FROM production_jobs WHERE id = $1', [id]);
+      if (!j) throw Errors.notFound('Production job');
+      if (j.created_by !== a.userId && !a.permissions.has('production:approve')) throw Errors.forbidden('Only the person who created this job, or an approver, can start it');
+      if (!['draft', 'needs_revision'].includes(j.status)) throw Errors.conflict(`A job that is ${j.status} cannot be started`);
+      return j;
+    });
+    // A job that was just sent back for revision becomes `needs_revision` a moment BEFORE its workflow finishes closing:
+    // give the previous run a few seconds to close instead of refusing an immediate, legitimate restart.
+    for (let i = 0; seen.run_seq > 0 && (await this.temporal.productionRunning(id, seen.run_seq)); i++) {
+      if (i >= 20) throw Errors.conflict('This job is already being produced');
+      await new Promise((r) => setTimeout(r, 250));
+    }
     const started = await this.run(a, async (tx) => {
-      const job = await tx.maybeOne<{ status: string; created_by: string | null; run_seq: number }>('SELECT status, created_by, run_seq FROM production_jobs WHERE id = $1 FOR UPDATE', [id]);
-      if (!job) throw Errors.notFound('Production job');
-      if (job.created_by !== a.userId && !a.permissions.has('production:approve')) throw Errors.forbidden('Only the person who created this job, or an approver, can start it');
-      if (!['draft', 'needs_revision'].includes(job.status)) throw Errors.conflict(`A job that is ${job.status} cannot be started`);
-      // A job that was just sent back for revision becomes `needs_revision` a moment BEFORE its workflow finishes closing.
-      // Give the previous run a few seconds to close instead of refusing an immediate, legitimate restart.
-      for (let i = 0; job.run_seq > 0 && (await this.temporal.productionRunning(id, job.run_seq)); i++) {
-        if (i >= 20) throw Errors.conflict('This job is already being produced');
-        await new Promise((r) => setTimeout(r, 250));
-      }
+      const job = await tx.one<{ status: string; run_seq: number }>('SELECT status, run_seq FROM production_jobs WHERE id = $1 FOR UPDATE', [id]);
+      if (job.run_seq !== seen.run_seq || !['draft', 'needs_revision'].includes(job.status)) throw Errors.conflict('This job was just started by someone else');
       const runSeq = job.run_seq + 1;
       await tx.exec('UPDATE production_jobs SET run_seq = $2 WHERE id = $1', [id, runSeq]);
       await this.audit.record(tx, { action: 'production_job.started', tenantId: a.tenantId, actorUserId: a.userId, targetType: 'production_job', targetId: id, metadata: { runSeq, revision: !!revisionNotes }, client });

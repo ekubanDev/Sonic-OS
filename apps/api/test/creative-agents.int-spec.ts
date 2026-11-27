@@ -8,7 +8,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Pool } from 'pg';
 import { validateAgainst } from '../src/modules/agents/output-validator';
 import {
-  SAMPLE_AUDIO_PRODUCER_PLAN, SAMPLE_COMPOSITION, SAMPLE_LYRICS, SAMPLE_PRODUCTION_BRIEF, SAMPLE_VOCAL_DIRECTION, withProductionBrief,
+  SAMPLE_AUDIO_PRODUCER_PLAN, SAMPLE_QUALITY_OPINION, SAMPLE_COMPOSITION, SAMPLE_LYRICS, SAMPLE_PRODUCTION_BRIEF, SAMPLE_VOCAL_DIRECTION, withProductionBrief,
 } from '../src/modules/agents/runtime/creative-samples';
 import { SAMPLE_ARTIST_CONCEPT, SAMPLE_RIGHTS_ASSESSMENT } from '../src/modules/agents/runtime/fake-runtime';
 import { SONIC_TOOLS } from '../src/modules/agents/tools';
@@ -92,7 +92,7 @@ describe('Creative production agents (integration)', () => {
   describe('registry and tool boundary', () => {
     it('activates exactly the creative agents, at the right versions, with their permissions and ONLY read-only tools', async () => {
       const agents = (await get(viewer, '/agents').expect(200)).body as { key: string; status: string; version: string; requiredPermissions: string[]; tools: { toolKey: string; requiresApproval: boolean }[] }[];
-      expect(agents.filter((a) => a.status === 'active').map((a) => a.key).sort()).toEqual(['ar_director', 'audio_producer', 'composer', 'lyricist', 'market_scout', 'overseer', 'rights_verifier', 'vocal_director']);
+      expect(agents.filter((a) => a.status === 'active').map((a) => a.key).sort()).toEqual(['ar_director', 'audio_producer', 'composer', 'lyricist', 'market_scout', 'overseer', 'quality_reviewer', 'rights_verifier', 'vocal_director']);
       const by = (k: string) => agents.find((a) => a.key === k)!;
       expect(by('lyricist')).toMatchObject({ version: '1.0.0', requiredPermissions: ['agents:run', 'production:read'] });
       expect(by('ar_director').version).toBe('1.1.0');
@@ -126,7 +126,7 @@ describe('Creative production agents (integration)', () => {
   describe('schemas', () => {
     const samples: [string, object][] = [
       ['lyricist', SAMPLE_LYRICS], ['composer', SAMPLE_COMPOSITION], ['vocal_director', SAMPLE_VOCAL_DIRECTION], ['audio_producer', SAMPLE_AUDIO_PRODUCER_PLAN],
-      ['ar_director', SAMPLE_ARTIST_CONCEPT], ['rights_verifier', SAMPLE_RIGHTS_ASSESSMENT],
+      ['ar_director', SAMPLE_ARTIST_CONCEPT], ['rights_verifier', SAMPLE_RIGHTS_ASSESSMENT], ['quality_reviewer', SAMPLE_QUALITY_OPINION],
     ];
     it.each(samples)('the %s sample output validates against its CURRENT output schema in the database', async (key, sample) => {
       const [{ output_schema }] = await q<{ output_schema: object }>("SELECT v.output_schema FROM agent_versions v JOIN agent_definitions d ON d.id = v.agent_id WHERE d.key = $1 AND v.is_current", [key]);

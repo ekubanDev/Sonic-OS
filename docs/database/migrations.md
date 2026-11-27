@@ -61,6 +61,7 @@ After migrating, the runner sets the `sonic_app` login password from `APP_DB_PAS
 | `022_production_rls` | 04 | Forced RLS and grants; `production_transitions` and the transition guard; plan-approval, generation-request, asset and open-job guards; `production_record_approval()`; permissions `production:read/write/approve`, `production_costs:read`. |
 | `023_creative_agents` | 04 | Lyricist 1.0.0, Composer 1.0.0, Audio Producer 1.0.0 and Vocal Director 1.0.0 (new definition), all activated; A&R Director 1.1.0 (optional `productionBrief`); Rights Verifier 1.1.0 (production-job mode). Capabilities and read-only tool grants. |
 | `024_production_spend` | 04 | `budget_reservations` belongs to an agent task OR a generation request (nullable run and task ids, production job and request ids, scope CHECK); plan-vs-job exposure cap trigger; `production_jobs.run_seq`. |
+| `025_quality_reviewer` | 04 | Production Quality Reviewer 1.0.0 (new definition, active): document-based artistic opinion; `listenedToAudio` pinned to false; read-only tools. |
 
 ## Database roles
 

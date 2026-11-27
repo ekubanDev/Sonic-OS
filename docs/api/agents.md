@@ -172,3 +172,7 @@ Start with `POST /agent-runs` (`agentKey`, `objective`, `context`). Context is v
 New read-only tools: `production.get_job`, `production.get_lyrics`, `production.get_composition_spec`, `production.get_job_provenance`, `production.get_quality_report`, `rights.list_voice_consents`, `catalogue.get_artist_persona`.
 
 Rules enforced after schema validation (one repair attempt, then the task fails): no imitation requests or links in prompts and lyrics, no voice cloning, persona voices need a consent id, mix and profile limits, and a required `productionBrief` in brief mode.
+
+### Production Quality Reviewer (Module 04, stage 5)
+
+`quality_reviewer` 1.0.0, `context: { jobId }`, needs `agents:run` and `production:read`. It returns a document-based opinion: `listenedToAudio: false`, `basisStatement`, `overall` and five dimensions (`brief_alignment`, `arrangement_coherence`, `vocal_intelligibility`, `production_consistency`, `genre_suitability`), each `positive`, `mixed`, `concerns` or `not_assessed` with a basis and a confidence. `vocal_intelligibility` must be `not_assessed`. See [ADR-0018](../adr/0018-ai-artistic-assessment-and-cost-visibility.md).

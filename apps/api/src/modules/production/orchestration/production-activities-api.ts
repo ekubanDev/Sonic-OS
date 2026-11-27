@@ -21,6 +21,7 @@ export interface ProductionActivitiesApi {
   processOutput(ref: ProductionRef, outputId: string): Promise<{ masterVersionId: string | null }>;
   beginQualityReview(ref: ProductionRef): Promise<void>;
   runQualityChecks(ref: ProductionRef): Promise<QualityResult>;
+  runArtisticAssessment(ref: ProductionRef): Promise<{ recorded: boolean; outcome?: string }>;
   registerProvenance(ref: ProductionRef): Promise<{ recorded: number }>;
   beginRightsReview(ref: ProductionRef): Promise<void>;
   runRightsReview(ref: ProductionRef): Promise<{ outcome: 'pass' | 'concerns' | 'fail' }>;

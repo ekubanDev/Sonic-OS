@@ -151,3 +151,33 @@ describe('creative output checks', () => {
     });
   });
 });
+
+describe('quality reviewer checks (an opinion that cannot hear)', () => {
+  const { SAMPLE_QUALITY_OPINION } = require('../../agents/runtime/creative-samples'); // eslint-disable-line @typescript-eslint/no-var-requires
+  const v = (o: unknown) => creativeOutputViolations('quality_reviewer', o, { taskInput: {} });
+  it('accepts the sample', () => expect(v(SAMPLE_QUALITY_OPINION)).toEqual([]));
+  it('refuses an opinion on vocal intelligibility: it needs listening', () => {
+    const bad = clone(SAMPLE_QUALITY_OPINION);
+    bad.dimensions[2] = { dimension: 'vocal_intelligibility', outcome: 'positive', basis: 'lyrics', rationale: 'Clear lyrics', confidence: 0.8 };
+    expect(v(bad).join(' ')).toMatch(/cannot be judged without listening/);
+  });
+  it('keeps outcome and basis consistent, and each dimension unique', () => {
+    const bad = clone(SAMPLE_QUALITY_OPINION);
+    bad.dimensions[0].basis = 'none';
+    bad.dimensions[3].outcome = 'not_assessed';
+    bad.dimensions[4].dimension = 'brief_alignment';
+    const errors = v(bad).join(' ');
+    expect(errors).toMatch(/brief_alignment has an opinion but no basis/);
+    expect(errors).toMatch(/production_consistency is not_assessed, so its basis must be "none"/);
+    expect(errors).toMatch(/exactly once/);
+  });
+  it('does not allow an overall "positive" when little could be assessed, and requires the no-listening statement', () => {
+    const thin = clone(SAMPLE_QUALITY_OPINION);
+    thin.overall = 'positive';
+    for (const d of thin.dimensions) if (d.dimension !== 'brief_alignment') { d.outcome = 'not_assessed'; d.basis = 'none'; }
+    expect(v(thin).join(' ')).toMatch(/fewer than three dimensions/);
+    const claims = clone(SAMPLE_QUALITY_OPINION);
+    claims.basisStatement = 'This sounds great and is well produced.';
+    expect(v(claims).join(' ')).toMatch(/did not listen/);
+  });
+});

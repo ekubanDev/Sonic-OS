@@ -5,6 +5,8 @@ import { AgentsModule } from '../agents/agents.module';
 import { OriginalityModule } from '../originality/originality.module';
 import { RightsModule } from '../rights/rights.module';
 import { ProductionActivities } from './orchestration/production-activities';
+import { ProductionCostsController } from './production-costs.controller';
+import { ProductionCostsService } from './production-costs.service';
 import { ProductionJobsController } from './production-jobs.controller';
 import { ProductionJobsService } from './production-jobs.service';
 import { ProductionReportService } from './production-report.service';
@@ -31,7 +33,7 @@ export function providerRegistryFactory(config: AppConfigService): ProviderRegis
 
 @Module({
   imports: [AgentsCoreModule, AgentsModule, RightsModule, OriginalityModule],
-  controllers: [ProductionJobsController],
+  controllers: [ProductionJobsController, ProductionCostsController],
   providers: [
     {
       provide: FFMPEG_RUNNER, inject: [AppConfigService],
@@ -41,6 +43,7 @@ export function providerRegistryFactory(config: AppConfigService): ProviderRegis
     AudioProductionService,
     ProductionJobsService,
     ProductionReportService,
+    ProductionCostsService,
     ProductionActivities,
   ],
   exports: [AudioProductionService, ProductionActivities, ProductionJobsService, ProductionReportService, MUSIC_PROVIDERS, FFMPEG_RUNNER],

@@ -164,7 +164,7 @@ describe('Production workflow (Temporal, Postgres, MinIO, ffmpeg; simulated prov
       expect(planned.compositionSpec.spec.generationPrompt).toBe(SAMPLE_COMPOSITION.generationPrompt);
       expect(planned.compositionSpec.spec.vocalDirection.voiceIdentity.mode).toBe(SAMPLE_VOCAL_DIRECTION.voiceIdentity.mode);
       expect(planned.plan).toMatchObject({ providerKey: 'simulated', simulated: true, exposureClass: 'bounded', authorKind: 'agent' });
-      expect(planned.plan.steps.map((s: { key: string }) => s.key)).toEqual(['brief', 'lyrics', 'composition', 'vocal_direction', 'audio_plan', 'generate', 'process', 'quality_checks', 'provenance', 'rights_review', 'human_review', 'catalogue_registration']);
+      expect(planned.plan.steps.map((s: { key: string }) => s.key)).toEqual(['brief', 'lyrics', 'composition', 'vocal_direction', 'audio_plan', 'generate', 'process', 'quality_checks', 'artistic_opinion', 'provenance', 'rights_review', 'human_review', 'catalogue_registration']);
       expect(planned.requests).toHaveLength(0);
       expect(submits(primary, backup)).toHaveLength(0);                                               // no provider call before a human approves
       expect((await q('SELECT 1 FROM budget_reservations WHERE production_job_id = $1', [id])).length).toBe(0);
@@ -190,7 +190,14 @@ describe('Production workflow (Temporal, Postgres, MinIO, ffmpeg; simulated prov
       expect(d.analyses.filter((a: { purpose: string }) => a.purpose === 'processed').length).toBeGreaterThanOrEqual(2);
       const technical = d.quality.filter((x: { kind: string }) => x.kind === 'technical');
       expect(technical).toHaveLength(2);
-      expect(d.quality.every((x: { kind: string }) => x.kind === 'technical')).toBe(true);        // no AI opinion is mixed in (stage 5 adds labelled ones)
+      // The AI artistic assessment is a SEPARATE kind: labelled with its model, never pass/fail, and it states it did not listen.
+      const ai = d.quality.filter((x: { kind: string }) => x.kind === 'ai_artistic');
+      expect(ai).toHaveLength(1);
+      expect(ai[0]).toMatchObject({ outcome: 'mixed', method: 'document-based-review', modelName: 'fake-model', modelProvider: 'fake' });
+      expect(ai[0].evidence.listenedToAudio).toBe(false);
+      expect(ai[0].evidence.dimensions.find((x: { dimension: string }) => x.dimension === 'vocal_intelligibility')).toMatchObject({ outcome: 'not_assessed', basis: 'none' });
+      expect(technical.every((x: { outcome: string }) => ['pass', 'warn', 'fail'].includes(x.outcome))).toBe(true);
+      expect(ai.every((x: { outcome: string }) => !['pass', 'fail'].includes(x.outcome))).toBe(true);
       expect(d.reviews).toHaveLength(1);
       expect(d.reviews[0]).toMatchObject({ reviewKind: 'rights', reviewerType: 'agent', outcome: 'concerns' });   // simulated output can NEVER pass a rights review
       expect(d.reviews[0].summary).toMatch(/SIMULATED/);
@@ -225,6 +232,18 @@ describe('Production workflow (Temporal, Postgres, MinIO, ffmpeg; simulated prov
       expect(report.limitations.join('\n')).toMatch(/SIMULATED PROVIDER/);
       expect(report.limitations.join('\n')).toMatch(/No person has completed a rights review/);
       expect(report.limitations.join('\n')).toMatch(/not a legal clearance/);
+
+      // --- the cost breakdown keeps reported charges, estimates and model-reasoning cost apart
+      const costs = (await get(me, `/production/jobs/${id}/costs`).expect(200)).body;
+      expect(costs.reasoning.agentRuns).toBe(6);                                                // lyricist, composer, vocal director, audio producer, quality reviewer, rights verifier
+      expect(costs.provider.reportedMicros).toBeGreaterThan(0);
+      expect(costs.provider.totalMicros).toBe(costs.provider.reportedMicros + costs.provider.countedEstimateMicros);
+      expect(costs.processing.costMicros).toBe(0);
+      expect(costs.notes.join(' ')).toMatch(/provider is simulated/);
+      expect(costs.exposure).toMatchObject({ simulated: true, exposureClass: 'bounded' });
+      await get(mgr, `/production/jobs/${id}/costs`).expect(200);
+      await get(creator, `/production/jobs/${id}/costs`).expect(403);
+      await get(rival, `/production/jobs/${id}/costs`).expect(404);
 
       // --- people were told at the right moments (outbox), and approvals are attributed
       await t.app.get(OutboxService).dispatch(200);

@@ -57,11 +57,11 @@ describe('Agent orchestration (integration)', () => {
 
   // ------------------------------------------------------------ registry ---
   describe('agent registry', () => {
-    it('lists 15 agents; only the operational agents are active (Module 02: three; Module 03 adds the Rights Verifier; Module 04 adds the Lyricist, Composer, Vocal Director and Audio Producer), each with full metadata', async () => {
+    it('lists 15 agents; only the operational agents are active (Module 02: three; Module 03 adds the Rights Verifier; Module 04 adds the Lyricist, Composer, Vocal Director, Audio Producer and Quality Reviewer), each with full metadata', async () => {
       const res = await t.http.get('/api/v1/agents').set(...bearer(viewer)).expect(200);
-      expect(res.body).toHaveLength(16);
+      expect(res.body).toHaveLength(17);
       const active = res.body.filter((a: { status: string }) => a.status === 'active').map((a: { key: string }) => a.key).sort();
-      expect(active).toEqual(['ar_director', 'audio_producer', 'composer', 'lyricist', 'market_scout', 'overseer', 'rights_verifier', 'vocal_director']);
+      expect(active).toEqual(['ar_director', 'audio_producer', 'composer', 'lyricist', 'market_scout', 'overseer', 'quality_reviewer', 'rights_verifier', 'vocal_director']);
       const scout = res.body.find((a: { key: string }) => a.key === 'market_scout');
       expect(scout).toMatchObject({
         version: '1.0.0', modelRoute: 'research', maxTaskBudgetMicros: 300000, timeoutSeconds: 300,

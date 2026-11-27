@@ -117,6 +117,10 @@ export async function productionWorkflow(ref: ProductionRef): Promise<Production
       return { status: 'needs_revision', reason };
     }
 
+    // An AI artistic OPINION, recorded separately and clearly labelled. It never gates the production: people decide.
+    step = 'artistic_opinion';
+    await long.runArtisticAssessment(ref);
+
     step = 'provenance';
     await long.registerProvenance(ref);
 

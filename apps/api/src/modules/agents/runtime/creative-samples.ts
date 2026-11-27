@@ -106,3 +106,19 @@ export const SAMPLE_AUDIO_PRODUCER_PLAN = {
 
 /** A&R Director output in production-brief mode: the 1.0.0 concept fields plus productionBrief. */
 export const withProductionBrief = <T extends object>(concept: T) => ({ ...concept, productionBrief: SAMPLE_PRODUCTION_BRIEF });
+
+/** Production Quality Reviewer: a document-based opinion. It states it did not listen, and vocal intelligibility is not assessable. */
+export const SAMPLE_QUALITY_OPINION = {
+  listenedToAudio: false,
+  basisStatement: 'This opinion is based on the written brief, the lyrics, the composition specification and the numbers measured by the technical checks. I did not listen to the audio.',
+  overall: 'mixed',
+  summary: 'The written plan serves the brief well, and the measurements are consistent across variants. Whether it sounds good cannot be judged from this material; a person must listen.',
+  dimensions: [
+    { dimension: 'brief_alignment', outcome: 'positive', basis: 'lyrics', rationale: 'The lyrics carry the hopeful, communal message in the brief with plain, singable imagery.', confidence: 0.7 },
+    { dimension: 'arrangement_coherence', outcome: 'positive', basis: 'composition_spec', rationale: 'The specified structure moves from a sparse intro to full choruses with a clear outro; the bar counts are consistent with the tempo.', confidence: 0.6 },
+    { dimension: 'vocal_intelligibility', outcome: 'not_assessed', basis: 'none', rationale: 'This depends on how the vocal sounds, which I cannot hear.', confidence: 0 },
+    { dimension: 'production_consistency', outcome: 'mixed', basis: 'measurements', rationale: 'Loudness and duration are similar across variants; I cannot say how they differ in character.', confidence: 0.5 },
+    { dimension: 'genre_suitability', outcome: 'positive', basis: 'composition_spec', rationale: 'The tempo, guitar interlock and log-drum bass fit the Afro-fusion and highlife-influenced direction in the brief.', confidence: 0.6 },
+  ],
+  limitations: 'I did not hear the audio. Stylistic and cultural judgement is that of a model and may be wrong. A person should listen before any decision.',
+};

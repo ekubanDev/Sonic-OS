@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { SAMPLE_AUDIO_PRODUCER_PLAN, SAMPLE_COMPOSITION, SAMPLE_LYRICS, SAMPLE_VOCAL_DIRECTION, withProductionBrief } from './creative-samples';
+import { SAMPLE_AUDIO_PRODUCER_PLAN, SAMPLE_QUALITY_OPINION, SAMPLE_COMPOSITION, SAMPLE_LYRICS, SAMPLE_VOCAL_DIRECTION, withProductionBrief } from './creative-samples';
 import {
   AgentRuntime, RuntimeCapabilities, RuntimeError, RuntimeRunRequest, RuntimeRunState, RuntimeRunStatus, TokenUsage,
 } from './agent-runtime';
@@ -199,5 +199,6 @@ export function defaultFakeScript(req: RuntimeRunRequest): FakeBehaviour {
   if (agentKey === 'composer') return final(SAMPLE_COMPOSITION);
   if (agentKey === 'vocal_director') return final(SAMPLE_VOCAL_DIRECTION);
   if (agentKey === 'audio_producer') return final(SAMPLE_AUDIO_PRODUCER_PLAN);
+  if (agentKey === 'quality_reviewer') return final(SAMPLE_QUALITY_OPINION);
   return final({ summary: 'ok' });
 }
