@@ -79,11 +79,13 @@ describe('clearance policy', () => {
   });
 
   describe('AI provider terms (commercial-use permission is not ownership)', () => {
-    const prov = (license: object | null) => [{ id: 'p1', provider: 'Acme', model: 'melody', modelVersion: '1', generatedAt: '2026-06-01', license: license === null ? null : { id: 'l1', commercialUse: 'permitted', outputOwnership: 'user', validFrom: '2026-01-01', validTo: null, ...license } }];
+    const prov = (license: object | null) => [{ id: 'p1', provider: 'Acme', model: 'melody', modelVersion: '1', generatedAt: '2026-06-01', simulated: false, license: license === null ? null : { id: 'l1', commercialUse: 'permitted', outputOwnership: 'user', validFrom: '2026-01-01', validTo: null, ...license } }];
     it('no recorded terms → review', () => expect(codes(clean({ provenance: prov(null) }))).toContain('provider_terms_unknown'));
     it('prohibited commercial use → BLOCKED, but not when the intended use is non-commercial', () => {
       expect(codes(clean({ provenance: prov({ commercialUse: 'prohibited' }) }))).toContain('provider_prohibits_commercial_use');
-      expect(outcome(clean({ provenance: prov({ commercialUse: 'prohibited' }), intended: { ...clean().intended, commercial: false } }))).toBe('ELIGIBLE');
+      // a human authorship contribution is recorded, so the AI-authorship caution (1.1.0) does not apply here
+      const human = [{ id: 'hc', holderId: 'self', role: 'composer', mode: 'human', status: 'active' }];
+      expect(outcome(clean({ provenance: prov({ commercialUse: 'prohibited' }), contributions: human, intended: { ...clean().intended, commercial: false } }))).toBe('ELIGIBLE');
     });
     it('permitted use + unclear ownership is NOT enough: ownership stays unresolved', () => {
       const d = evaluateClearance(clean({ provenance: prov({ commercialUse: 'permitted', outputOwnership: 'unclear' }) }));
@@ -93,7 +95,9 @@ describe('clearance policy', () => {
     });
     it('provider-owned output blocks; user-owned + permitted passes; terms not in force on the generation date need review', () => {
       expect(codes(clean({ provenance: prov({ outputOwnership: 'provider' }) }))).toContain('provider_owns_output');
-      expect(outcome(clean({ provenance: prov({}) }))).toBe('ELIGIBLE');
+      const authored = [{ id: 'hc', holderId: 'self', role: 'composer', mode: 'human', status: 'active' }];   // 1.1.0: AI output also needs recorded human authorship
+      expect(outcome(clean({ provenance: prov({}), contributions: authored }))).toBe('ELIGIBLE');
+      expect(outcome(clean({ provenance: prov({}) }))).toBe('NEEDS_REVIEW');
       expect(codes(clean({ provenance: prov({ validFrom: '2026-07-01' }) }))).toContain('provider_terms_not_in_force');
       expect(codes(clean({ provenance: prov({ commercialUse: 'restricted' }) }))).toContain('provider_commercial_use_unconfirmed');
     });
@@ -173,6 +177,38 @@ describe('clearance policy', () => {
         agreements: [{ id: 'ag', holderId: 'ext', type: 'master', from: '2026-01-01', to: null, status: 'active', territories: ['WORLD'], restrictions: {} }] };
       expect(codes(clean(co))).toEqual(['no_active_royalty_split']);
       expect(outcome(clean({ ...co, splits: [{ id: 's', kind: 'master_recording', from: '2026-01-01', to: null, status: 'active' }] }))).toBe('ELIGIBLE');
+    });
+  });
+
+  describe('policy 1.1.0: simulated output and AI authorship', () => {
+    const base = { id: 'p1', provider: 'simulated', model: 'sim-1', modelVersion: '1', generatedAt: '2026-06-01', license: { id: 'l1', commercialUse: 'permitted', outputOwnership: 'user', validFrom: '2026-01-01', validTo: null } };
+    const human = [{ id: 'hc', holderId: 'self', role: 'lyricist', mode: 'ai_assisted', status: 'active' }];
+    it('is versioned 1.1.0', () => expect(evaluateClearance(clean()).policyVersion).toBe('clearance-policy/1.1.0'));
+    it('a SIMULATED output is BLOCKED whatever else is recorded (permitted terms, human authorship, everything)', () => {
+      const d = evaluateClearance(clean({ provenance: [{ ...base, simulated: true }], contributions: human }));
+      expect(d.outcome).toBe('BLOCKED');
+      expect(d.findings.find((f) => f.code === 'simulated_output')).toMatchObject({ severity: 'BLOCK', refs: ['p1'] });
+      expect(d.findings.find((f) => f.code === 'simulated_output')!.message).toMatch(/synthetic test audio/);
+    });
+    it('a real (non-simulated) generation does not trigger it', () => {
+      expect(codes(clean({ provenance: [{ ...base, simulated: false }], contributions: human }))).not.toContain('simulated_output');
+    });
+    it('AI-generated output with no recorded human authorship needs LEGAL REVIEW (jurisdiction-dependent), never an assumed pass', () => {
+      const d = evaluateClearance(clean({ provenance: [{ ...base, simulated: false }] }));
+      expect(d.outcome).toBe('NEEDS_REVIEW');
+      expect(d.findings.find((f) => f.code === 'ai_authorship_uncertain')).toMatchObject({ severity: 'REVIEW', refs: ['p1'] });
+      expect(d.findings.find((f) => f.code === 'ai_authorship_uncertain')!.message).toMatch(/jurisdiction/);
+    });
+    it('human or AI-assisted authorship satisfies it; a brief or a purely AI-generated contribution does not', () => {
+      const prov = [{ ...base, simulated: false }];
+      expect(codes(clean({ provenance: prov, contributions: [{ id: 'k', holderId: 'self', role: 'composer', mode: 'human', status: 'active' }] }))).not.toContain('ai_authorship_uncertain');
+      expect(codes(clean({ provenance: prov, contributions: human }))).not.toContain('ai_authorship_uncertain');
+      expect(codes(clean({ provenance: prov, contributions: [{ id: 'k', holderId: 'self', role: 'composer', mode: 'ai_generated', status: 'active' }] }))).toContain('ai_authorship_uncertain');
+      expect(codes(clean({ provenance: prov, contributions: [{ id: 'k', holderId: 'self', role: 'other', mode: 'human', status: 'active' }] }))).toContain('ai_authorship_uncertain');   // a brief is direction, not authorship
+      expect(codes(clean({ provenance: prov, contributions: [{ id: 'k', holderId: 'self', role: 'composer', mode: 'human', status: 'withdrawn' }] }))).toContain('ai_authorship_uncertain');
+    });
+    it('items with no AI provenance are unaffected', () => {
+      expect(codes(clean())).not.toContain('ai_authorship_uncertain');
     });
   });
 });

@@ -290,8 +290,9 @@ export class ClearanceService {
          FROM consent_records WHERE holder_id = ANY($1::uuid[]) OR subject_id = $2`, [holderIds, s.id]);
     const disputes = await tx.many<{ id: string; status: string; right_type: string | null; reason: string }>('SELECT id, status, right_type, reason FROM rights_disputes WHERE subject_id = $1', [s.id]);
     const samples = await tx.many<{ id: string; source_title: string; status: string; license_agreement_id: string | null }>('SELECT id, source_title, status, license_agreement_id FROM sample_declarations WHERE subject_id = $1', [s.id]);
-    const provenance = await tx.many<{ id: string; provider: string; model_name: string; model_version: string; generated_at: string; lid: string | null; commercial_use: string | null; output_ownership: string | null; vf: string | null; vt: string | null }>(
+    const provenance = await tx.many<{ id: string; provider: string; model_name: string; model_version: string; generated_at: string; lid: string | null; commercial_use: string | null; output_ownership: string | null; vf: string | null; vt: string | null; simulated: boolean }>(
       `SELECT p.id, p.provider, p.model_name, p.model_version, to_char(p.generated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS generated_at,
+              (COALESCE(p.parameters ->> 'simulated', p.source_inputs ->> 'simulated', 'false') = 'true') AS simulated,
               l.id AS lid, l.commercial_use, l.output_ownership, ${D('l.valid_from')} AS vf, ${D('l.valid_to')} AS vt
          FROM generation_provenance p LEFT JOIN model_license_versions l ON l.id = p.model_license_version_id WHERE p.subject_id = $1`, [s.id]);
     const evidence = await tx.many<{ id: string }>('SELECT id FROM evidence_records WHERE subject_id = $1', [s.id]);
@@ -313,7 +314,7 @@ export class ClearanceService {
       disputes: disputes.map((d) => ({ id: d.id, status: d.status, rightType: d.right_type, reason: d.reason })),
       samples: samples.map((x) => ({ id: x.id, title: x.source_title, status: x.status, agreementId: x.license_agreement_id })),
       provenance: provenance.map((p) => ({
-        id: p.id, provider: p.provider, model: p.model_name, modelVersion: p.model_version, generatedAt: p.generated_at,
+        id: p.id, provider: p.provider, model: p.model_name, modelVersion: p.model_version, generatedAt: p.generated_at, simulated: p.simulated,
         license: p.lid ? { id: p.lid, commercialUse: p.commercial_use!, outputOwnership: p.output_ownership!, validFrom: p.vf!, validTo: p.vt } : null,
       })),
       evidenceIds: evidence.map((e) => e.id),

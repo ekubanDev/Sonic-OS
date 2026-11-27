@@ -654,24 +654,82 @@ export class ProductionActivities {
   }
 
   // ------------------------------------------------------------------ provenance ---
+  /**
+   * The model licence record for a provider and model. SONIC records what the provider configuration DECLARES (commercial use
+   * `unknown` unless verified, ownership always `unclear`): it never assumes AI output is protected or freely usable. A person can
+   * later record a verified licence with evidence through the rights API; this row simply keeps "unknown" visible instead of absent.
+   */
+  private async ensureModelLicense(ref: ProductionRef, auth: AuthContext, caps: ProviderCapabilities, modelKey: string, modelVersion: string): Promise<string> {
+    const find = () => this.as(ref, (tx) => tx.maybeOne<{ id: string }>('SELECT id FROM model_license_versions WHERE provider = $1 AND model_name = $2 AND model_version = $3 ORDER BY valid_from DESC, created_at DESC LIMIT 1', [caps.providerKey, modelKey, modelVersion]));
+    const have = await find();
+    if (have) return have.id;
+    try {
+      const created = await this.rights.createModelLicense(auth, {
+        provider: caps.providerKey, modelName: modelKey, modelVersion,
+        licenseName: caps.simulated ? 'Simulated provider (synthetic test audio; no licence applies)' : `${caps.displayName}: terms as declared in SONIC configuration (not independently verified)`,
+        ...(caps.commercialUse.termsUrl?.startsWith('http') ? { termsUrl: caps.commercialUse.termsUrl } : {}),
+        commercialUse: caps.commercialUse.declared, outputOwnership: 'unclear',
+        restrictions: { source: 'provider capabilities declaration', verifiedOn: caps.commercialUse.verifiedOn ?? null, simulated: caps.simulated },
+        validFrom: new Date().toISOString().slice(0, 10),
+      } as never, CLIENT) as { id: string };
+      return created.id;
+    } catch (e) {
+      const again = await find();                                           // a concurrent registration created it first
+      if (again) return again.id;
+      throw e;
+    }
+  }
+
   async registerProvenance(ref: ProductionRef): Promise<{ recorded: number }> {
     const auth = await this.authOf(ref);
-    const rows = await this.as(ref, (tx) => tx.many<Row>(
-      `SELECT o.id AS output_id, o.simulated, v.id AS version_id, v.asset_id, r.provider_key, r.model_key, r.model_version, r.voice_identity_mode, encode(r.prompt_sha256, 'hex') AS prompt_sha, r.variant_index,
-              r.params, r.source_refs, r.created_at FROM generation_outputs o JOIN media_asset_versions v ON v.id = o.media_asset_version_id JOIN generation_requests r ON r.id = o.request_id WHERE o.job_id = $1 ORDER BY o.created_at`, [ref.jobId]));
+    const data = await this.as(ref, async (tx) => ({
+      rows: await tx.many<Row>(
+        `SELECT o.id AS output_id, o.simulated, o.media_asset_version_id AS version_id, v.asset_id, encode(v.sha256, 'hex') AS sha, r.provider_key, r.model_key, r.model_version, r.voice_identity_mode, r.voice_consent_id,
+                encode(r.prompt_sha256, 'hex') AS prompt_sha, r.variant_index, r.params, r.source_refs, r.commercial_use_declared, r.created_at
+           FROM generation_outputs o JOIN media_asset_versions v ON v.id = o.media_asset_version_id JOIN generation_requests r ON r.id = o.request_id WHERE o.job_id = $1 ORDER BY o.created_at`, [ref.jobId]),
+      mixes: await tx.many<Row>("SELECT m.id, m.source_output_id, m.tool, m.tool_version, m.parameters, m.result_asset_version_id, v.asset_id, encode(v.sha256, 'hex') AS sha, m.finished_at FROM mixing_sessions m JOIN media_asset_versions v ON v.id = m.result_asset_version_id WHERE m.job_id = $1 AND m.status = 'completed'", [ref.jobId]),
+      masters: await tx.many<Row>("SELECT m.id, m.source_asset_version_id, m.profile_key, m.tool, m.tool_version, m.profile_params, m.result_asset_version_id, v.asset_id, encode(v.sha256, 'hex') AS sha, m.finished_at FROM mastering_jobs m JOIN media_asset_versions v ON v.id = m.result_asset_version_id WHERE m.job_id = $1 AND m.status = 'completed'", [ref.jobId]),
+    }));
+    const caps = await this.primaryCaps();
     let recorded = 0;
-    for (const r of rows) {
+    const ensure = async (subjectId: string, versionId: string): Promise<boolean> => !!(await this.as(ref, (tx) => tx.maybeOne('SELECT 1 FROM generation_provenance WHERE subject_id = $1 AND media_asset_version_id = $2', [subjectId, versionId])));
+    for (const r of data.rows) {
+      const providerCaps = this.providers.get(r.provider_key) ? await this.providers.get(r.provider_key).capabilities() : caps;
+      const licenseId = await this.ensureModelLicense(ref, auth, providerCaps, r.model_key, r.model_version ?? 'unversioned');
+      const outMixes = data.mixes.filter((m) => m.source_output_id === r.output_id);
+      const mixVersions = new Set(outMixes.map((m) => m.result_asset_version_id));
+      const outMasters = data.masters.filter((m) => m.source_asset_version_id === r.version_id || mixVersions.has(m.source_asset_version_id));
+      const masterVersions = new Set(outMasters.map((m) => m.result_asset_version_id));
+      const deliveries = data.masters.filter((m) => masterVersions.has(m.source_asset_version_id));
+      const processing = [
+        ...outMixes.map((m) => ({ step: 'mix', tool: m.tool, toolVersion: m.tool_version, parameters: m.parameters, resultSha256: m.sha })),
+        ...outMasters.map((m) => ({ step: 'master', profile: m.profile_key, tool: m.tool, toolVersion: m.tool_version, resultSha256: m.sha })),
+        ...deliveries.map((m) => ({ step: 'delivery_format', profile: m.profile_key, tool: m.tool, toolVersion: m.tool_version, resultSha256: m.sha })),
+      ];
       const subject = await this.rights.ensureSubject(auth, { kind: 'asset', entityId: r.asset_id }, CLIENT);
-      const already = await this.as(ref, (tx) => tx.maybeOne('SELECT 1 FROM generation_provenance WHERE subject_id = $1 AND media_asset_version_id = $2', [subject.id, r.version_id]));
-      if (already) continue;
-      await this.rights.createProvenance(auth, {
-        subjectId: subject.id, mediaAssetVersionId: r.version_id, provider: r.provider_key, modelName: r.model_key, modelVersion: r.model_version ?? 'unversioned',
-        sourceInputs: { simulated: r.simulated, promptSha256: r.prompt_sha, sources: r.source_refs, voiceIdentityMode: r.voice_identity_mode, productionJobId: ref.jobId },
-        parameters: { ...r.params, variant: r.variant_index, simulated: r.simulated },
-        humanInvolvement: 'The brief, plan approval and final review are by people. Lyrics, composition, vocal direction and the audio-production plan were drafted by AI agents; the audio was produced by the provider named here.' + (r.simulated ? ' THE AUDIO IS SYNTHETIC TEST AUDIO FROM A SIMULATED PROVIDER, not a real generation.' : ''),
-        generatedAt: new Date(r.created_at).toISOString(),
-      }, CLIENT);
-      recorded++;
+      if (!(await ensure(subject.id, r.version_id))) {
+        await this.rights.createProvenance(auth, {
+          subjectId: subject.id, mediaAssetVersionId: r.version_id, provider: r.provider_key, modelName: r.model_key, modelVersion: r.model_version ?? 'unversioned', modelLicenseVersionId: licenseId,
+          sourceInputs: { simulated: r.simulated, promptSha256: r.prompt_sha, sources: r.source_refs, voiceIdentityMode: r.voice_identity_mode, voiceConsentRecordId: r.voice_consent_id ?? null, commercialUseDeclared: r.commercial_use_declared, productionJobId: ref.jobId, outputSha256: r.sha },
+          parameters: { ...r.params, variant: r.variant_index, simulated: r.simulated, processing },
+          humanInvolvement: 'The brief, plan approval and final review are by people. Lyrics, composition, vocal direction and the audio-production plan were drafted by AI agents; the audio was produced by the provider named here and then processed automatically by SONIC (see parameters.processing).' + (r.simulated ? ' THE AUDIO IS SYNTHETIC TEST AUDIO FROM A SIMULATED PROVIDER, not a real generation.' : ''),
+          generatedAt: new Date(r.created_at).toISOString(),
+        }, CLIENT);
+        recorded++;
+      }
+      // Processed copies are NEW assets: record what each was derived from, so the chain from provider output to deliverable is visible.
+      for (const d of [...outMixes.map((m) => ({ kind: 'mix', row: m, source: r.version_id })), ...outMasters.map((m) => ({ kind: 'master', row: m, source: m.source_asset_version_id })), ...deliveries.map((m) => ({ kind: 'delivery_format', row: m, source: m.source_asset_version_id }))]) {
+        const sub = await this.rights.ensureSubject(auth, { kind: 'asset', entityId: d.row.asset_id }, CLIENT);
+        if (await ensure(sub.id, d.row.result_asset_version_id)) continue;
+        await this.rights.createProvenance(auth, {
+          subjectId: sub.id, mediaAssetVersionId: d.row.result_asset_version_id, provider: 'sonic-audio-pipeline', modelName: d.row.tool, modelVersion: d.row.tool_version,
+          sourceInputs: { derivedFromAssetVersionId: d.source, originalOutputId: r.output_id, simulated: r.simulated, productionJobId: ref.jobId },
+          parameters: d.kind === 'mix' ? d.row.parameters : { profile: d.row.profile_key, simulated: r.simulated },
+          humanInvolvement: 'Automated, deterministic processing by SONIC with parameters proposed by the Audio Producer agent and approved with the plan. The original provider output is preserved unchanged.',
+          generatedAt: new Date(d.row.finished_at ?? r.created_at).toISOString(),
+        }, CLIENT);
+        recorded++;
+      }
     }
     return { recorded };
   }
@@ -709,32 +767,99 @@ export class ProductionActivities {
   }
 
   // -------------------------------------------------------------------- completion ---
-  async registerInCatalogue(ref: ProductionRef): Promise<{ workId: string; recordingId: string }> {
+  /**
+   * Rights facts can change between the rights review and the final approval. Before anything is registered, re-check the facts
+   * a person relied on. Returns the reasons (empty = nothing changed that matters here).
+   */
+  private async rightsProblems(ref: ProductionRef): Promise<string[]> {
+    return this.sys(ref, async (tx) => {
+      const out: string[] = [];
+      const disputes = await tx.many<{ reason: string }>(
+        `SELECT DISTINCT d.reason FROM rights_disputes d JOIN rights_subjects s ON s.id = d.subject_id JOIN media_asset_versions v ON v.asset_id = s.media_asset_id
+           JOIN generation_outputs o ON o.media_asset_version_id = v.id WHERE o.job_id = $1 AND d.status IN ('open', 'under_review')`, [ref.jobId]);
+      for (const d of disputes) out.push(`an unresolved rights dispute was opened ("${d.reason.slice(0, 80)}")`);
+      const consents = await tx.many<{ ok: boolean }>(
+        `SELECT (c.status = 'active' AND c.ai_synthesis_permitted AND c.valid_from <= current_date AND (c.valid_to IS NULL OR c.valid_to >= current_date)) AS ok
+           FROM generation_requests r JOIN consent_records c ON c.id = r.voice_consent_id WHERE r.job_id = $1 AND r.status = 'succeeded'`, [ref.jobId]);
+      if (consents.some((c) => !c.ok)) out.push('a voice consent used for this production is no longer valid');
+      return out;
+    });
+  }
+
+  async registerInCatalogue(ref: ProductionRef): Promise<{ workId: string; recordingId: string } | { refused: string }> {
     const auth = await this.authOf(ref);
+    const already = await this.as(ref, async (tx) => { const j = await this.job(tx, ref.jobId); return j.work_id && j.recording_id ? { workId: j.work_id, recordingId: j.recording_id } : null; });
+    if (already) return already;
+    const problems = await this.rightsProblems(ref);
+    if (problems.length) return { refused: `Rights changed after review: ${problems.join('; ')}. Nothing was registered.` };
+
     const r = await this.as(ref, async (tx) => {
       const job = await this.job(tx, ref.jobId, true);
-      if (job.work_id && job.recording_id) return { workId: job.work_id, recordingId: job.recording_id, done: true };
+      if (job.work_id && job.recording_id) return { workId: job.work_id, recordingId: job.recording_id, versionId: null as string | null, outputId: null as string | null };
       const sel = await tx.maybeOne<{ id: string; media_asset_version_id: string }>('SELECT id, media_asset_version_id FROM generation_outputs WHERE job_id = $1 AND is_selected ORDER BY created_at LIMIT 1', [ref.jobId]);
       if (!sel) throw fail('No output is selected: choose the variant to carry forward before final approval', 'Refused');
-      const master = await tx.maybeOne<{ result: string }>("SELECT result_asset_version_id AS result FROM mastering_jobs WHERE job_id = $1 AND status = 'completed' AND profile_key IN ('streaming_standard','streaming_quiet','broadcast_r128') AND (source_asset_version_id = $2 OR mixing_session_id IN (SELECT id FROM mixing_sessions WHERE source_output_id = $3)) ORDER BY created_at DESC LIMIT 1", [ref.jobId, sel.media_asset_version_id, sel.id]);
+      const master = await tx.maybeOne<{ result: string }>("SELECT result_asset_version_id AS result FROM mastering_jobs WHERE job_id = $1 AND status = 'completed' AND profile_key IN ('streaming_standard','streaming_quiet','broadcast_r128') AND (source_asset_version_id = $2 OR source_asset_version_id IN (SELECT result_asset_version_id FROM mixing_sessions WHERE source_output_id = $3 AND status = 'completed')) ORDER BY created_at DESC LIMIT 1", [ref.jobId, sel.media_asset_version_id, sel.id]);
       const lyrics = await tx.maybeOne<{ title: string; language: string; sections: { name: string; lines: string[] }[] }>('SELECT title, language, sections FROM lyric_versions WHERE job_id = $1 ORDER BY version DESC LIMIT 1', [ref.jobId]);
       const spec = await tx.maybeOne<{ spec: Row }>('SELECT spec FROM composition_specs WHERE job_id = $1 ORDER BY version DESC LIMIT 1', [ref.jobId]);
       const work = await tx.one<{ id: string }>("INSERT INTO musical_works (tenant_id, title, language, status, created_by) VALUES ($1, $2, $3, 'draft', $4) RETURNING id", [ref.tenantId, lyrics?.title ?? job.title, lyrics?.language ?? null, auth.userId]);
       await tx.exec('INSERT INTO composition_versions (tenant_id, work_id, lyrics, musical_key, tempo_bpm, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-        [ref.tenantId, work.id, lyrics ? lyrics.sections.map((s) => `[${s.name}]\n${s.lines.join('\n')}`).join('\n\n') : null, spec ? `${spec.spec.key?.tonic ?? ''} ${spec.spec.key?.mode ?? ''}`.trim() || null : null, spec?.spec.tempoBpm ?? null, `Registered from production job ${ref.jobId}. AI-assisted: originality not verified.`, auth.userId]);
+        [ref.tenantId, work.id, lyrics ? lyrics.sections.map((s) => `[${s.name}]\n${s.lines.join('\n')}`).join('\n\n') : null, spec ? `${spec.spec.key?.tonic ?? ''} ${spec.spec.key?.mode ?? ''}`.trim() || null : null, spec?.spec.tempoBpm ?? null, `Registered from production job ${ref.jobId}. AI-assisted: originality and authorship are not verified.`, auth.userId]);
       const rec = await tx.one<{ id: string }>("INSERT INTO recordings (tenant_id, title, work_id, artist_id, status, created_by) VALUES ($1,$2,$3,$4,'draft',$5) RETURNING id", [ref.tenantId, job.title, work.id, job.artist_id, auth.userId]);
-      await tx.exec("INSERT INTO recording_versions (tenant_id, recording_id, version_kind, media_asset_version_id, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6)",
-        [ref.tenantId, rec.id, master ? 'master' : 'demo', master?.result ?? sel.media_asset_version_id, `From production job ${ref.jobId}`, auth.userId]);
+      const versionId = master?.result ?? sel.media_asset_version_id;
+      await tx.exec("INSERT INTO recording_versions (tenant_id, recording_id, version_kind, media_asset_version_id, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6)", [ref.tenantId, rec.id, master ? 'master' : 'demo', versionId, `From production job ${ref.jobId}`, auth.userId]);
       await tx.exec('UPDATE production_jobs SET work_id = $2, recording_id = $3 WHERE id = $1', [ref.jobId, work.id, rec.id]);
       await this.audit.record(tx, { action: 'production_job.registered_in_catalogue', tenantId: ref.tenantId, actorUserId: ref.userId, targetType: 'production_job', targetId: ref.jobId, metadata: { workId: work.id, recordingId: rec.id }, client: CLIENT });
-      return { workId: work.id, recordingId: rec.id, done: false };
+      return { workId: work.id, recordingId: rec.id, versionId, outputId: sel.id };
     });
-    if (!r.done) {
-      // The new work and recording have no clearance. Creating their rights subjects lets the normal rights flow start; nothing is cleared.
-      await this.rights.ensureSubject(auth, { kind: 'work', entityId: r.workId }, CLIENT);
-      await this.rights.ensureSubject(auth, { kind: 'recording', entityId: r.recordingId }, CLIENT);
-    }
+    if (r.versionId && r.outputId) await this.recordCatalogueRights(ref, auth, r.workId, r.recordingId, r.versionId, r.outputId);
     return { workId: r.workId, recordingId: r.recordingId };
+  }
+
+  /**
+   * Gives the new work and recording their rights records, so the normal clearance flow SEES how they were made. Nothing is cleared.
+   *  - recording: the generation provenance of the chosen output (with the processing history);
+   *  - work: one provenance record per AI agent that drafted the lyrics, composition or vocal direction;
+   *  - contributions (only if the workspace has its own rights-holder record; SONIC never invents a legal entity):
+   *    every AI contribution is recorded as AI-generated. A brief or an approval is human DIRECTION, not recorded authorship.
+   */
+  private async recordCatalogueRights(ref: ProductionRef, auth: AuthContext, workId: string, recordingId: string, versionId: string, outputId: string): Promise<void> {
+    const recSubject = await this.rights.ensureSubject(auth, { kind: 'recording', entityId: recordingId }, CLIENT);
+    const workSubject = await this.rights.ensureSubject(auth, { kind: 'work', entityId: workId }, CLIENT);
+    const gen = await this.as(ref, (tx) => tx.maybeOne<Row>(
+      `SELECT gp.provider, gp.model_name, gp.model_version, gp.model_license_version_id, gp.source_inputs, gp.parameters, gp.human_involvement, gp.generated_at FROM generation_provenance gp JOIN generation_outputs o ON o.media_asset_version_id = gp.media_asset_version_id WHERE o.id = $1 ORDER BY gp.created_at LIMIT 1`, [outputId]));
+    const has = (subjectId: string) => this.as(ref, (tx) => tx.maybeOne('SELECT 1 FROM generation_provenance WHERE subject_id = $1 LIMIT 1', [subjectId]));
+    if (gen && !(await has(recSubject.id))) {
+      await this.rights.createProvenance(auth, {
+        subjectId: recSubject.id, mediaAssetVersionId: versionId, provider: gen.provider, modelName: gen.model_name, modelVersion: gen.model_version, ...(gen.model_license_version_id ? { modelLicenseVersionId: gen.model_license_version_id } : {}),
+        sourceInputs: { ...gen.source_inputs, derivedFromOutputId: outputId, registeredFromProductionJobId: ref.jobId }, parameters: gen.parameters, humanInvolvement: gen.human_involvement, generatedAt: new Date(gen.generated_at).toISOString(),
+      }, CLIENT);
+    }
+    if (!(await has(workSubject.id))) {
+      const runs = await this.sys(ref, (tx) => tx.many<Row>(
+        `SELECT DISTINCT ON (d.key) d.key AS agent_key, v.version AS agent_version, r.id AS run_id, r.completed_at, u.provider, u.model, u.runtime
+           FROM agent_runs r JOIN agent_versions v ON v.id = r.root_agent_version_id JOIN agent_definitions d ON d.id = v.agent_id LEFT JOIN model_usage u ON u.run_id = r.id
+          WHERE r.idempotency_key LIKE 'prod:' || $1 || ':%' AND d.key IN ('lyricist', 'composer', 'vocal_director') AND r.status = 'completed' ORDER BY d.key, r.created_at DESC`, [ref.jobId]));
+      for (const a of runs) {
+        const simulated = a.runtime === 'fake';
+        await this.rights.createProvenance(auth, {
+          subjectId: workSubject.id, provider: a.provider ?? 'agent-runtime', modelName: a.model ?? 'unreported', modelVersion: 'unreported', agentRunId: a.run_id,
+          sourceInputs: { agent: a.agent_key, agentVersion: a.agent_version, productionJobId: ref.jobId, simulated, runtime: a.runtime ?? 'unknown' }, parameters: { simulated },
+          humanInvolvement: `Drafted by the ${String(a.agent_key).replace('_', ' ')} AI agent from a creative brief; reviewed and approved by people. The text was not written by hand.` + (simulated ? ' THE AGENT RUNTIME WAS SIMULATED: this is canned sample content, not a real model output.' : ''),
+          generatedAt: new Date(a.completed_at ?? Date.now()).toISOString(),
+        }, CLIENT);
+      }
+      const self = await this.as(ref, (tx) => tx.maybeOne<{ id: string }>('SELECT id FROM rights_holders WHERE is_self LIMIT 1'));
+      if (self) {
+        for (const c of [
+          { subjectId: workSubject.id, role: 'lyricist', description: 'Lyrics drafted by the Lyricist AI agent from a brief; edited and approved by people.' },
+          { subjectId: workSubject.id, role: 'composer', description: 'Composition specification drafted by the Composer AI agent; audio generated by a provider.' },
+          { subjectId: recSubject.id, role: 'producer', description: 'Audio generated by a music-generation provider from the approved plan; processed automatically.' },
+        ]) {
+          const dup = await this.as(ref, (tx) => tx.maybeOne('SELECT 1 FROM creative_contributions WHERE subject_id = $1 AND holder_id = $2 AND contribution_role = $3 AND creation_mode = \'ai_generated\'', [c.subjectId, self.id, c.role]));
+          if (!dup) await this.rights.createContribution(auth, { subjectId: c.subjectId, holderId: self.id, contributionRole: c.role, creationMode: 'ai_generated', description: c.description }, CLIENT);
+        }
+      }
+    }
   }
 
   async completeJob(ref: ProductionRef): Promise<void> {

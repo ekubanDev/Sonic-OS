@@ -94,6 +94,7 @@ Code lives in `apps/api/src/modules/{storage,catalogue,rights,originality,cleara
 10. **Money moves only through the guarded path.** Reserve before any provider call (`BudgetService.reserveProvider`), never resubmit to a provider without idempotency after an uncertain outcome (record an unknown outcome with an estimated charge instead), and count an unreported charge as its estimate. Workflow files may import only `@temporalio/workflow`, their types and activity types.
 11. **An AI artistic assessment is labelled, document-based and never gates.** It states that it did not listen, never says pass or fail, and cannot assess anything that needs listening. Keep it separate from technical checks in storage, reports and UI.
 12. **Never assume provider capabilities.** Stems, vocals, lyrics, commercial rights, idempotency, cost reporting and spend caps are declared in `ProviderCapabilities` from the provider's official documentation, with `unknown` as the safe answer. Add a real adapter only with an ADR, the provider's terms read in full, and the workspace owner's account.
+13. **Provenance is honest.** Provider terms are recorded as declared (`unknown` unless verified, ownership `unclear`); simulated output is flagged and BLOCKED by clearance policy 1.1.0; rights are re-checked before catalogue registration. Never record a human as author of AI output or invent a rights holder (ADR-0019).
 
 ## Current Development Phase
 

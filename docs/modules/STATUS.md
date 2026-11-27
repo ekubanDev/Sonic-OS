@@ -82,3 +82,5 @@
 ## Recommended next module
 
 **Module 04 — Composition and Audio Production.** Activate the Composer and Audio Producer agents so they generate real draft material, and make each generation write a `generation_provenance` record (model, licence terms, human involvement) automatically through a SONIC tool. Generated files go through the Module 03 quarantine and verification path, then the originality and clearance flow. This reuses everything built here, keeps agents unable to publish, and produces the content that distribution and licensing will later need. Defer Distribution until releases have a UI and a recall workflow.
+
+> Module 04 Stage 6 (rights and provenance, ADR-0019): done. Studio dashboard (Stage 7) and end-to-end demo (Stage 8) remain.

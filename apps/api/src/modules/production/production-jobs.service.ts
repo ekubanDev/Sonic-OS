@@ -135,6 +135,21 @@ export class ProductionJobsService {
         outputs: await tx.many(
           `SELECT o.id, o.kind, o.simulated, o.is_selected AS "isSelected", o.media_asset_version_id AS "assetVersionId", o.request_id AS "requestId", v.size_bytes AS "sizeBytes", encode(v.sha256, 'hex') AS sha256, o.created_at AS "createdAt"
              FROM generation_outputs o JOIN media_asset_versions v ON v.id = o.media_asset_version_id WHERE o.job_id = $1 ORDER BY o.created_at, o.output_index`, [id]),
+        // Rights status per output. "Generated", "rights-reviewed" and "human-approved" are different facts; a machine result is never clearance.
+        rights: {
+          outputs: await tx.many(
+            `SELECT o.id AS "outputId", o.simulated,
+                    (SELECT count(*)::int FROM generation_provenance gp WHERE gp.media_asset_version_id = o.media_asset_version_id) AS "provenanceRecords",
+                    (SELECT count(*)::int FROM rights_disputes d JOIN rights_subjects s ON s.id = d.subject_id JOIN media_asset_versions v ON v.asset_id = s.media_asset_id
+                      WHERE v.id = o.media_asset_version_id AND d.status IN ('open', 'under_review')) AS "openDisputes",
+                    (SELECT ml.commercial_use FROM generation_provenance gp JOIN model_license_versions ml ON ml.id = gp.model_license_version_id WHERE gp.media_asset_version_id = o.media_asset_version_id LIMIT 1) AS "providerCommercialUse"
+               FROM generation_outputs o WHERE o.job_id = $1 ORDER BY o.created_at, o.output_index`, [id]),
+          catalogue: await tx.many(
+            `SELECT s.subject_kind AS "subjectKind", c.id AS "clearanceId", c.outcome, c.status, c.policy_version AS "policyVersion", c.created_at AS "evaluatedAt",
+                    EXISTS (SELECT 1 FROM clearance_reviews r WHERE r.clearance_id = c.id AND r.decision = 'approve') AS "humanApproved"
+               FROM rights_subjects s JOIN production_jobs j ON j.id = $1 AND (s.recording_id = j.recording_id OR s.work_id = j.work_id)
+               LEFT JOIN rights_clearances c ON c.subject_id = s.id AND c.status = 'current' ORDER BY s.subject_kind`, [id]),
+        },
         stems: await tx.many(
           `SELECT s.id, s.output_id AS "outputId", s.stem_kind AS "stemKind", s.source, s.tool FROM audio_stems s JOIN generation_outputs o ON o.id = s.output_id WHERE o.job_id = $1`, [id]),
         processing: {

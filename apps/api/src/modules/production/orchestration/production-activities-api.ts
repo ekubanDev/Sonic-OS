@@ -26,7 +26,7 @@ export interface ProductionActivitiesApi {
   beginRightsReview(ref: ProductionRef): Promise<void>;
   runRightsReview(ref: ProductionRef): Promise<{ outcome: 'pass' | 'concerns' | 'fail' }>;
   beginHumanReview(ref: ProductionRef): Promise<void>;
-  registerInCatalogue(ref: ProductionRef): Promise<{ workId: string; recordingId: string }>;
+  registerInCatalogue(ref: ProductionRef): Promise<{ workId: string; recordingId: string } | { refused: string }>;
   completeJob(ref: ProductionRef): Promise<void>;
   needsRevision(ref: ProductionRef, reason: string): Promise<void>;
   failJob(ref: ProductionRef, reason: string): Promise<void>;

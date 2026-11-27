@@ -77,7 +77,7 @@ describe('Rights clearance (integration)', () => {
   it('evaluates deterministically against the current revision, citing policy version and an evidence fingerprint; re-running is idempotent', async () => {
     const x = await evidencedRecording(ctx, 'Clean Recording');
     const c = await svc.evaluate(ctx, x.recordingSubject, USE, client);
-    expect(c).toMatchObject({ outcome: 'ELIGIBLE', policyVersion: 'clearance-policy/1.0.0', status: 'current', humanApproved: false, findings: [] });
+    expect(c).toMatchObject({ outcome: 'ELIGIBLE', policyVersion: 'clearance-policy/1.1.0', status: 'current', humanApproved: false, findings: [] });
     expect(c.evidenceFingerprint).toMatch(/^[0-9a-f]{64}$/);
     expect(c.explanation).toMatch(/not a legal opinion/);
     const [{ rights_revision }] = await q<{ rights_revision: string }>('SELECT rights_revision FROM rights_subjects WHERE id = $1', [x.recordingSubject]);

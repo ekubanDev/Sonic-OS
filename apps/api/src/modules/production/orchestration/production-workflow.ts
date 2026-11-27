@@ -138,7 +138,12 @@ export async function productionWorkflow(ref: ProductionRef): Promise<Production
     }
 
     step = 'registering';
-    await quick.registerInCatalogue(ref);
+    const registered = await quick.registerInCatalogue(ref);
+    if ('refused' in registered) {
+      // Rights facts changed after the review a person relied on: nothing was registered and the job goes back for revision.
+      await quick.needsRevision(ref, registered.refused);
+      return { status: 'needs_revision', reason: registered.refused };
+    }
     await quick.completeJob(ref);
     step = 'completed';
     return { status: 'completed' };
