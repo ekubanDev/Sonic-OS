@@ -186,14 +186,14 @@ describe('Creative production agents (integration)', () => {
       } catch (e) { await cn.query('ROLLBACK'); throw e; } finally { cn.release(); }
       let n = 0;
       h.fake.setScript(() => (n++ === 0 ? tools({ tool: 'production.get_job', arguments: { jobId: j.jobId } }, { tool: 'production.get_job_provenance', arguments: { jobId: j.jobId } }) : final(SAMPLE_RIGHTS_ASSESSMENT)));
-      const before = await q('SELECT (SELECT count(*) FROM generation_requests) AS r, (SELECT count(*) FROM production_jobs) AS j, (SELECT count(*) FROM rights_clearances) AS c');
+      const before = await q('SELECT (SELECT count(*) FROM generation_requests WHERE tenant_id = $1) AS r, (SELECT count(*) FROM production_jobs WHERE tenant_id = $1) AS j, (SELECT count(*) FROM rights_clearances WHERE tenant_id = $1) AS c', [tenantId]);
       const { done, task } = await runDone(manager, 'rights_verifier', { productionJobId: j.jobId });
       expect(done.status).toBe('completed');
       expect(invocations(task)).toEqual(['production.get_job:allowed:succeeded', 'production.get_job_provenance:allowed:succeeded']);
       const prompt = h.fake.calls[1].input;
       expect(prompt).toContain(requestId!);
       expect(prompt).toMatch(/&quot;simulated&quot;:\s*true|"simulated":\s*true|simulated.{0,6}true/);          // the verifier is TOLD the audio is simulated
-      expect(await q('SELECT (SELECT count(*) FROM generation_requests) AS r, (SELECT count(*) FROM production_jobs) AS j, (SELECT count(*) FROM rights_clearances) AS c')).toEqual(before);
+      expect(await q('SELECT (SELECT count(*) FROM generation_requests WHERE tenant_id = $1) AS r, (SELECT count(*) FROM production_jobs WHERE tenant_id = $1) AS j, (SELECT count(*) FROM rights_clearances WHERE tenant_id = $1) AS c', [tenantId])).toEqual(before);
     });
   });
 

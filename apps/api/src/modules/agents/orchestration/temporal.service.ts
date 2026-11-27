@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { Client, Connection, WorkflowExecutionAlreadyStartedError, WorkflowNotFoundError } from '@temporalio/client';
 import { WorkflowIdReusePolicy } from '@temporalio/common';
 import { AppConfigService } from '../../../config/app-config.service';
+import { PRODUCTION_DECISION_SIGNAL, ProductionDecisionSignal, ProductionRef, productionWorkflowId } from '../../production/orchestration/types';
 import { APPROVAL_SIGNAL, ApprovalDecisionSignal, runWorkflowId, STATUS_QUERY } from './types';
 
 /**
@@ -42,6 +43,56 @@ export class TemporalService implements OnModuleDestroy {
       });
     } catch (e) {
       if (e instanceof WorkflowExecutionAlreadyStartedError) return;
+      throw e;
+    }
+  }
+
+  // ------------------------------------------------------------ production ---
+  /** Starts the production workflow for one run of a job. Idempotent per (job, runSeq). */
+  async startProduction(ref: ProductionRef): Promise<void> {
+    const client = await this.getClient();
+    try {
+      await client.workflow.start('productionWorkflow', {
+        taskQueue: this.taskQueue,
+        workflowId: productionWorkflowId(ref.jobId, ref.runSeq),
+        args: [ref],
+        workflowIdReusePolicy: WorkflowIdReusePolicy.REJECT_DUPLICATE,
+        workflowExecutionTimeout: '14 days',
+      });
+    } catch (e) {
+      if (e instanceof WorkflowExecutionAlreadyStartedError) return;
+      throw e;
+    }
+  }
+
+  /** Is the workflow for this run still executing? (false when it never started, or has finished.) */
+  async productionRunning(jobId: string, runSeq: number): Promise<boolean> {
+    try {
+      const d = await (await this.getClient()).workflow.getHandle(productionWorkflowId(jobId, runSeq)).describe();
+      return d.status.name === 'RUNNING';
+    } catch (e) {
+      if (e instanceof WorkflowNotFoundError) return false;
+      throw e;
+    }
+  }
+
+  /** The decision is already durable in the database; the workflow also re-reads it when its wait times out. */
+  async signalProductionDecision(jobId: string, runSeq: number, signal: ProductionDecisionSignal): Promise<boolean> {
+    try {
+      await (await this.getClient()).workflow.getHandle(productionWorkflowId(jobId, runSeq)).signal(PRODUCTION_DECISION_SIGNAL, signal);
+      return true;
+    } catch (e) {
+      this.logger.warn(`Production signal to job ${jobId} failed: ${(e as Error).message}`);
+      return false;
+    }
+  }
+
+  async cancelProduction(jobId: string, runSeq: number): Promise<boolean> {
+    try {
+      await (await this.getClient()).workflow.getHandle(productionWorkflowId(jobId, runSeq)).cancel();
+      return true;
+    } catch (e) {
+      if (e instanceof WorkflowNotFoundError) return false;
       throw e;
     }
   }

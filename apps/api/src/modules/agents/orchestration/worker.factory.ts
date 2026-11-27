@@ -1,6 +1,7 @@
 import type { INestApplicationContext } from '@nestjs/common';
 import { NativeConnection, Worker } from '@temporalio/worker';
 import { AppConfigService } from '../../../config/app-config.service';
+import { ProductionActivities } from '../../production/orchestration/production-activities';
 import { AgentActivities } from './activities';
 
 /**
@@ -23,7 +24,8 @@ export async function createAgentWorker(
     ...(overrides.workflowBundlePath
       ? { workflowBundle: { codePath: overrides.workflowBundlePath } }
       : { workflowsPath: require.resolve('./workflows') }),
-    activities: app.get(AgentActivities).toActivities(),
+    // Agent orchestration and music production run on the same worker and task queue.
+    activities: { ...app.get(AgentActivities).toActivities(), ...app.get(ProductionActivities, { strict: false }).toActivities() },
     maxConcurrentActivityTaskExecutions: 20,
     shutdownGraceTime: (overrides.shutdownGraceTime ?? '10s') as '10s',
   });

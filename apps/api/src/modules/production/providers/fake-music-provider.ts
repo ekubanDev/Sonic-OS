@@ -57,6 +57,20 @@ export class FakeMusicProvider implements MusicProvider {
     this.key = this.opts.key;
   }
 
+  /** Test hook: change behaviour between tests. */
+  configure(options: Partial<FakeProviderOptions>): void {
+    Object.assign(this.opts, options);
+  }
+
+  /** Test hook: forget jobs, calls and queued failures, and restore defaults. */
+  reset(): void {
+    this.jobs.clear();
+    this.byRequestKey.clear();
+    this.failures.length = 0;
+    this.calls.length = 0;
+    Object.assign(this.opts, { completion: 'polling', pollsBeforeDone: 1, costPerSecondMicros: 2_000, reportsCost: true, enforcesCostCap: true, stems: 'none', cancellation: true, idempotency: 'provider', commercialUse: 'unknown', maxDurationSeconds: 60 });
+  }
+
   /** Queue a failure for the next submit (`at: 'submit'`) or for the next job's completion (`at: 'job'`). */
   failNext(errorClass: ProviderErrorClass, at: 'submit' | 'job' = 'submit', message = `injected ${errorClass} failure`): void {
     this.failures.push({ errorClass, at, message });

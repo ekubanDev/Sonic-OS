@@ -34,6 +34,18 @@ export function notificationFor(e: Pick<OutboxRow, 'event_type' | 'payload'>): N
       return { kind: e.event_type, severity: 'info', title: 'Release authorized', body: 'A release was authorized by a person. Nothing is distributed automatically.', link: null };
     case 'release.remediation_resolved':
       return { kind: e.event_type, severity: 'info', title: 'Release remediation resolved', body: 'A remediation was closed. The release stays suspended until it is cleared again and re-authorized.', link: null };
+    case 'production.plan_awaiting_approval':
+      return { kind: e.event_type, severity: 'info', title: `Production plan awaiting approval: "${title}"`, body: 'A production plan is ready. Review its provider, estimated cost and maximum exposure; nothing is spent until a person approves it.', link: null };
+    case 'production.awaiting_final_approval':
+      return { kind: e.event_type, severity: 'info', title: `Production ready for review: "${title}"`, body: 'Generated audio, quality checks and the rights review are ready. A person must choose a variant and give final approval before it is added to the catalogue.', link: null };
+    case 'production.completed':
+      return { kind: e.event_type, severity: 'info', title: `Production completed: "${title}"`, body: 'The approved result was registered in the catalogue as a draft. It has no rights clearance yet.', link: null };
+    case 'production.needs_revision':
+      return { kind: e.event_type, severity: 'warning', title: `Production needs revision: "${title}"`, body: String((e.payload as { reason?: string }).reason ?? 'The production was sent back for revision.').slice(0, 500), link: null };
+    case 'production.failed':
+      return { kind: e.event_type, severity: 'critical', title: `Production failed: "${title}"`, body: String((e.payload as { reason?: string }).reason ?? 'The production stopped.').slice(0, 500), link: null };
+    case 'production.cancelled':
+      return { kind: e.event_type, severity: 'info', title: `Production cancelled: "${title}"`, body: 'The production was cancelled. Provider jobs were stopped where possible and unspent budget was released.', link: null };
     default:
       return null;
   }

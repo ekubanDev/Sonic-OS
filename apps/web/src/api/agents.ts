@@ -168,6 +168,6 @@ export interface BudgetOverview {
   reservedMicros: number;
   availableMicros: number;
   overrunMicros: number;
-  reservations: { id: string; runId: string; taskId: string; amountMicros: string; actualMicros: string | null; status: string; createdAt: string; settledAt: string | null }[];
+  reservations: { id: string; runId: string | null; taskId: string | null; productionJobId?: string | null; generationRequestId?: string | null; amountMicros: string; actualMicros: string | null; status: string; createdAt: string; settledAt: string | null }[];
   usageByModel: { runtime: string; provider: string | null; model: string | null; calls: number; inputTokens: string; outputTokens: string; costMicros: string }[];
 }

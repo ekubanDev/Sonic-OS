@@ -6,7 +6,7 @@
 | 01.2 Authentication, multi-tenancy, RBAC | ✅ Complete | [auth API](../api/auth.md), ADR-0001…0005 |
 | 02 Hermes agent orchestration | ✅ Complete (see the open items below) | [agents API](../api/agents.md), ADR-0006…0008 |
 | 03 Catalogue, rights & originality | ✅ Complete (see the open items below) | [catalogue and rights API](../api/catalogue-rights.md), ADR-0009…0012 |
-| 04 Autonomous music production factory | 🚧 In progress: Step 0 (release lifecycle), Stage 1 (production domain) and Stage 2 (provider gateway, audio pipeline) and Stage 3 (creative agents) done | ADR-0013…0016 |
+| 04 Autonomous music production factory | 🚧 In progress: Step 0 (release lifecycle), Stage 1 (production domain) and Stage 2 (provider gateway, audio pipeline) and Stage 3 (creative agents) and Stage 4 (production workflow, provider spend) done | ADR-0013…0017 |
 
 ## Module 02 — delivered
 

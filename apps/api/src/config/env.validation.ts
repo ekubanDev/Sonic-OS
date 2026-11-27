@@ -281,6 +281,11 @@ export class EnvironmentVariables {
   @IsInt() @Min(1024)
   AUDIO_MAX_INPUT_BYTES = 268435456;
 
+  /** How long a production waits for a human plan approval or final review before returning the job for revision. */
+  @Transform(({ value }) => Number(value ?? 259200))
+  @IsInt() @Min(5) @Max(2_592_000)
+  PRODUCTION_APPROVAL_TIMEOUT_SECONDS = 259200;
+
   /** Comma-separated music providers to enable. Only keys with an adapter are accepted ('simulated' = the labelled test double). */
   @IsString() @IsNotEmpty()
   MUSIC_PROVIDERS = 'simulated';

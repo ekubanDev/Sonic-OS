@@ -30,6 +30,19 @@ export class BudgetExceededError extends Error {
   }
 }
 
+/**
+ * Provider spend this month. For each (attempt, category) the provider-reported charge counts when there is one;
+ * otherwise the SONIC estimate counts. An unreported charge is never treated as free. 'reasoning' is excluded
+ * because LLM cost is already in model_usage.
+ */
+export const PROVIDER_SPEND_SQL = `
+  SELECT sum(p.amount_micros) FROM provider_usage_records p
+   WHERE p.recorded_at >= date_trunc('month', now()) AND p.cost_category <> 'reasoning'
+     AND (NOT p.is_estimate OR NOT EXISTS (
+            SELECT 1 FROM provider_usage_records a
+             WHERE a.attempt_id IS NOT DISTINCT FROM p.attempt_id AND a.request_id IS NOT DISTINCT FROM p.request_id
+               AND a.cost_category = p.cost_category AND NOT a.is_estimate))`;
+
 interface PolicyRow { id: string; monthly_limit_micros: string; per_run_limit_micros: string; approval_threshold_micros: string; currency: 'USD'; updated_at: Date }
 const toPolicy = (r: PolicyRow): BudgetPolicy => ({
   id: r.id, monthlyLimitMicros: Number(r.monthly_limit_micros), perRunLimitMicros: Number(r.per_run_limit_micros),
@@ -87,7 +100,8 @@ export class BudgetService {
 
   private async periodTotals(tx: Tx): Promise<{ spent: number; reserved: number; period: string }> {
     const r = await tx.one<{ spent: string; reserved: string; period: string }>(
-      `SELECT COALESCE((SELECT sum(cost_micros) FROM model_usage WHERE created_at >= date_trunc('month', now())), 0) AS spent,
+      `SELECT COALESCE((SELECT sum(cost_micros) FROM model_usage WHERE created_at >= date_trunc('month', now())), 0)
+              + COALESCE((${PROVIDER_SPEND_SQL}), 0) AS spent,
               COALESCE((SELECT sum(amount_micros) FROM budget_reservations
                          WHERE status = 'active' AND period_start = date_trunc('month', now())::date), 0) AS reserved,
               to_char(date_trunc('month', now()), 'YYYY-MM-DD') AS period`,
@@ -136,6 +150,50 @@ export class BudgetService {
       [taskId, actual],
     );
     return n > 0 ? { actualMicros: actual, reservedMicros: reserved } : null;
+  }
+
+  // ------------------------------------------------- provider (production) spend ---
+  /**
+   * Reserves a generation request's estimated cost BEFORE the provider is called. Idempotent per request. Locks the
+   * tenant's policy row so concurrent requests cannot jointly overspend the monthly limit.
+   * (The per-job limit is the plan's maximum exposure, enforced by the database when the request is stored.)
+   */
+  async reserveProvider(tx: Tx, p: { tenantId: string; jobId: string; requestId: string; amountMicros: number }): Promise<{ reservationId: string; alreadyReserved: boolean }> {
+    const policy = await this.ensurePolicy(tx, p.tenantId, true);
+    const existing = await tx.maybeOne<{ id: string }>('SELECT id FROM budget_reservations WHERE generation_request_id = $1', [p.requestId]);
+    if (existing) return { reservationId: existing.id, alreadyReserved: true };
+    if (!(p.amountMicros > 0)) {
+      // A zero-cost request (for example a free tier) still gets a record, so the ledger is complete; nothing to check.
+      p = { ...p, amountMicros: 1 };
+    }
+    const { spent, reserved } = await this.periodTotals(tx);
+    const available = policy.monthlyLimitMicros - spent - reserved;
+    if (p.amountMicros > available) throw new BudgetExceededError('monthly', p.amountMicros, Math.max(0, available));
+    const row = await tx.one<{ id: string }>(
+      `INSERT INTO budget_reservations (tenant_id, production_job_id, generation_request_id, amount_micros, period_start)
+       VALUES ($1, $2, $3, $4, date_trunc('month', now())::date) RETURNING id`,
+      [p.tenantId, p.jobId, p.requestId, p.amountMicros]);
+    return { reservationId: row.id, alreadyReserved: false };
+  }
+
+  /**
+   * Settles a request's reservation at the effective cost recorded so far (provider-reported charge, else SONIC
+   * estimate). Idempotent. `overrunMicros` is spend above what was reserved: it is returned so the caller can record
+   * it. It is never hidden, and it already counts against the monthly limit.
+   */
+  async settleProvider(tx: Tx, requestId: string): Promise<{ reservedMicros: number; actualMicros: number; overrunMicros: number } | null> {
+    const row = await tx.maybeOne<{ amount_micros: string; status: string }>('SELECT amount_micros, status FROM budget_reservations WHERE generation_request_id = $1 FOR UPDATE', [requestId]);
+    if (!row || row.status !== 'active') return null;
+    const actual = Number((await tx.one<{ c: string }>(
+      `SELECT COALESCE(sum(p.amount_micros), 0) AS c FROM provider_usage_records p
+        WHERE p.request_id = $1 AND p.cost_category <> 'reasoning'
+          AND (NOT p.is_estimate OR NOT EXISTS (SELECT 1 FROM provider_usage_records a WHERE a.attempt_id IS NOT DISTINCT FROM p.attempt_id AND a.request_id = p.request_id AND a.cost_category = p.cost_category AND NOT a.is_estimate))`,
+      [requestId])).c);
+    await tx.exec(
+      `UPDATE budget_reservations SET status = CASE WHEN $2::bigint = 0 THEN 'released' ELSE 'settled' END, actual_micros = $2, settled_at = now()
+        WHERE generation_request_id = $1 AND status = 'active'`, [requestId, actual]);
+    const reserved = Number(row.amount_micros);
+    return { reservedMicros: reserved, actualMicros: actual, overrunMicros: Math.max(0, actual - reserved) };
   }
 
   async updatePolicy(tx: Tx, tenantId: string, userId: string, p: { monthlyLimitMicros: number; perRunLimitMicros: number; approvalThresholdMicros: number }): Promise<BudgetPolicy> {

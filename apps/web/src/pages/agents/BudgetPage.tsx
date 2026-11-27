@@ -70,7 +70,9 @@ export function BudgetPage() {
                 {data.reservations.map((r) => (
                   <tr key={r.id}>
                     <td className="text-nowrap">{when(r.createdAt)}</td>
-                    <td><Link to={`/agents/runs/${r.runId}`}><code>{r.runId.slice(0, 8)}</code></Link></td>
+                    <td>{r.runId
+                      ? <Link to={`/agents/runs/${r.runId}`}><code>{r.runId.slice(0, 8)}</code></Link>
+                      : <span title="Provider generation spend for a production job"><code>job {(r.productionJobId ?? '').slice(0, 8)}</code></span>}</td>
                     <td><StatusBadge status={r.status} /></td>
                     <td className="text-end">{usd(r.amountMicros, 2)}</td>
                     <td className="text-end">{r.actualMicros === null ? '—' : usd(r.actualMicros)}</td>

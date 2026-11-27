@@ -51,7 +51,10 @@ export function runTechnicalChecks(m: AudioMeasurements, e: TechnicalExpectation
   const checks: CheckResult[] = [];
   const add = (check: string, outcome: CheckResult['outcome'], measured: CheckResult['measured'], threshold: string, message: string) => checks.push({ check, outcome, measured, threshold, message });
 
-  add('outputs_present', e.deliveredOutputs >= e.expectedOutputs ? 'pass' : 'fail', e.deliveredOutputs, `>= ${e.expectedOutputs}`, e.deliveredOutputs >= e.expectedOutputs ? 'All requested outputs were delivered' : `Only ${e.deliveredOutputs} of ${e.expectedOutputs} requested outputs were delivered`);
+  // A job-level fact, not a property of this file: if some variants failed but this one exists, it is still judged on its own merits.
+  // It fails only when NOTHING was delivered, and warns when fewer outputs arrived than were requested.
+  add('outputs_present', e.deliveredOutputs >= e.expectedOutputs ? 'pass' : e.deliveredOutputs > 0 ? 'warn' : 'fail', e.deliveredOutputs, `>= ${e.expectedOutputs}`,
+    e.deliveredOutputs >= e.expectedOutputs ? 'All requested outputs were delivered' : `Only ${e.deliveredOutputs} of ${e.expectedOutputs} requested outputs were delivered`);
   add('file_integrity', checksumMatches ? 'pass' : 'fail', checksumMatches ? 'match' : 'mismatch', 'recomputed SHA-256 equals the stored checksum', checksumMatches ? 'Checksum verified' : 'The file does not match its recorded checksum');
   add('valid_format', t.allowedCodecs.includes(m.codec) ? 'pass' : 'fail', m.codec, t.allowedCodecs.join(', '), t.allowedCodecs.includes(m.codec) ? `Codec ${m.codec} is accepted` : `Codec ${m.codec} is not an accepted delivery codec`);
 

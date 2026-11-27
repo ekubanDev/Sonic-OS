@@ -162,7 +162,7 @@ export class AgentBudgetController {
     return this.db.withContext({ userId: auth.userId, tenantId: auth.tenantId }, async (tx) => {
       const status = await this.budget.status(tx, auth.tenantId!);
       const reservations = await tx.many(
-        `SELECT b.id, b.run_id AS "runId", b.task_id AS "taskId", b.amount_micros AS "amountMicros", b.actual_micros AS "actualMicros",
+        `SELECT b.id, b.run_id AS "runId", b.task_id AS "taskId", b.production_job_id AS "productionJobId", b.generation_request_id AS "generationRequestId", b.amount_micros AS "amountMicros", b.actual_micros AS "actualMicros",
                 b.status, b.created_at AS "createdAt", b.settled_at AS "settledAt"
            FROM budget_reservations b ORDER BY b.created_at DESC LIMIT 50`,
       );

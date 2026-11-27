@@ -6,7 +6,7 @@ import { PgError } from '../database/database.service';
 const BUSINESS_RULES = new Set([
   'claims_over_allocated', 'exclusive_grant_conflict', 'split_group_not_100', 'split_set_empty', 'split_set_transition', 'split_set_not_draft',
   'split_sets_no_overlap', 'evidence_not_duplicated', 'evidence_document_not_verified', 'asset_not_verified', 'release_not_draft',
-  'release_transition_forbidden', 'remediation_note_required', 'remediation_not_open', 'commercial_gate_blocked', 'release_not_in_review', 'cannot_approve_blocked', 'clearance_not_current', 'terminal_state_immutable', 'tenant_requires_owner',
+  'release_transition_forbidden', 'production_transition_forbidden', 'production_plan_required', 'production_approval_required', 'production_outputs_required', 'production_rights_review_required', 'production_wrong_stage', 'production_separation_of_duties', 'unbounded_exposure_not_acknowledged', 'plan_exposure_exceeded', 'request_matches_plan', 'voice_consent_invalid', 'voice_consent_required', 'job_exposure_cap_exceeded', 'production_reason_required', 'remediation_note_required', 'remediation_not_open', 'commercial_gate_blocked', 'release_not_in_review', 'cannot_approve_blocked', 'clearance_not_current', 'terminal_state_immutable', 'tenant_requires_owner',
 ]);
 
 /**

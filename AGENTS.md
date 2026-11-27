@@ -91,7 +91,8 @@ Code lives in `apps/api/src/modules/{storage,catalogue,rights,originality,cleara
 7. **Originals are preserved.** Processing creates new verified asset versions; never overwrite a provider output.
 8. **Provider output is untrusted input.** Store it only through `MediaService.ingestBytes` (same verification as an upload) and run ffmpeg only through `FfmpegRunner` (no shell, protocol and format whitelists, timeout). Never build ffmpeg arguments from free text.
 9. **Creative agents have read tools only and never claim originality.** Their output is checked by `creative-output-checks.ts` (no imitation requests, no voice cloning, persona voices need a consent id). Never add a write tool, a spend tool or a provider-calling tool to them. Prompt hygiene is a heuristic screen, not proof of originality.
-10. **Never assume provider capabilities.** Stems, vocals, lyrics, commercial rights, idempotency, cost reporting and spend caps are declared in `ProviderCapabilities` from the provider's official documentation, with `unknown` as the safe answer. Add a real adapter only with an ADR, the provider's terms read in full, and the workspace owner's account.
+10. **Money moves only through the guarded path.** Reserve before any provider call (`BudgetService.reserveProvider`), never resubmit to a provider without idempotency after an uncertain outcome (record an unknown outcome with an estimated charge instead), and count an unreported charge as its estimate. Workflow files may import only `@temporalio/workflow`, their types and activity types.
+11. **Never assume provider capabilities.** Stems, vocals, lyrics, commercial rights, idempotency, cost reporting and spend caps are declared in `ProviderCapabilities` from the provider's official documentation, with `unknown` as the safe answer. Add a real adapter only with an ADR, the provider's terms read in full, and the workspace owner's account.
 
 ## Current Development Phase
 

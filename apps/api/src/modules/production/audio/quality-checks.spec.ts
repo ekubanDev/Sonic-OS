@@ -20,7 +20,8 @@ describe('technical quality checks', () => {
     expect(runTechnicalChecks(good, expect30)).toEqual(runTechnicalChecks({ ...good }, { ...expect30 }));
   });
   it.each([
-    ['missing outputs', { ...good }, { ...expect30, deliveredOutputs: 1 }, 'outputs_present', 'fail', true],
+    ['some outputs missing', { ...good }, { ...expect30, deliveredOutputs: 1 }, 'outputs_present', 'warn', true],
+    ['no outputs delivered', { ...good }, { ...expect30, deliveredOutputs: 0 }, 'outputs_present', 'fail', true],
     ['checksum mismatch', { ...good }, expect30, 'file_integrity', 'fail', false],
     ['unaccepted codec', { ...good, codec: 'wmav2' }, expect30, 'valid_format', 'fail', true],
     ['short duration', { ...good, durationMs: 20_000 }, expect30, 'expected_duration', 'warn', true],

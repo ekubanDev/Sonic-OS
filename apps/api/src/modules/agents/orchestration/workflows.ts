@@ -276,3 +276,6 @@ export async function agentRunWorkflow(ref: RunRef): Promise<void> {
     throw err;
   }
 }
+
+// Module 04: the production workflow lives with its module but is bundled with the others (one workflows entry point).
+export { productionWorkflow, productionDecided, productionStatus } from '../../production/orchestration/production-workflow';
